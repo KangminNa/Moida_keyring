@@ -1,15 +1,36 @@
-*.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
+# ---- Gradle / 빌드 ----
+.gradle/
+.kotlin/
+build/
 /captures
 .externalNativeBuild
 .cxx
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+
+# ---- 이 컴퓨터 전용 (SDK 경로 등) ----
 local.properties
+
+# ---- Android Studio: 개인 설정은 빼고 공유할 설정만 올린다 ----
+*.iml
+.idea/*
+!.idea/codeStyles/
+!.idea/inspectionProfiles/
+!.idea/compiler.xml
+!.idea/gradle.xml
+!.idea/misc.xml
+!.idea/runConfigurations.xml
+
+# ---- 서명 키·비밀값 (절대 올리지 않음) ----
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+*service-account*.json
+*firebase-adminsdk*.json
+# google-services.json은 공개돼도 되는 앱 설정이라 올린다
+
+.DS_Store

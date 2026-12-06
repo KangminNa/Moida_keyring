@@ -95,3 +95,24 @@ node_modules/
 *service-account*.json
 *firebase-adminsdk*.json
 local.properties
+
+# ---- iOS (ios/ 폴더를 만들면 적용) ----
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+DerivedData/
+*.ipa
+*.dSYM.zip
+*.dSYM
+Pods/
+.build/
+*.mobileprovision
+*.cer
+GoogleService-Info.plist.secret
+# GoogleService-Info.plist는 google-services.json과 같은 앱 설정이라 올린다
+
+# ---- 기타 ----
+.idea/workspace.xml
+.idea/shelf/
+*.iml
+/js/
