@@ -1,0 +1,149 @@
+// 관리자 인증: 이메일 + 비밀번호 (OTP 없음 — 2026-12-05 결정).
+// 세션 토큰은 Bearer로 주고받고, DB에는 해시만 저장한다. 8시간 유효.
+
+import { and, eq, gt, isNull } from 'drizzle-orm';
+import type { Context, MiddlewareHandler } from 'hono';
+import type { DB } from '../db/client';
+import { adminAuditLogs, adminSessions, admins } from '../db/schema';
+import { newToken, sha256, verifyPassword } from '../lib/crypto';
+import type { ConfigReader } from '../settings/configs';
+import { MemoryKv, type Kv } from '../infra/kv';
+
+export type AdminRole = 'owner' | 'operator' | 'viewer';
+export const ADMIN_ROLES: AdminRole[] = ['owner', 'operator', 'viewer'];
+
+export interface AdminPrincipal {
+  id: string;
+  email: string;
+  name: string;
+  role: AdminRole;
+  sessionId: string;
+}
+
+export type AdminEnv = { Variables: { admin: AdminPrincipal } };
+
+/** 클라이언트 IP: 기본은 실제 접속 주소, 프록시 뒤면 TRUST_PROXY로 헤더 사용 (http/security.ts) */
+export { clientIp } from '../http/security';
+import { clientIp } from '../http/security';
+
+// ---- 로그인 실패 잠금: 같은 이메일 또는 같은 IP에서 N회 실패 → M분 (설정 auth.admin) ----
+
+export interface LockPolicy {
+  maxFails: number;
+  lockMs: number;
+}
+
+/** 저장소는 Kv: Redis면 서버 여러 대·재시작에도 유지 */
+export class LoginThrottle {
+  constructor(private readonly kv: Kv = new MemoryKv()) {}
+
+  /** 잠겨 있으면 남은 초, 아니면 0 */
+  async lockedFor(keys: string[]): Promise<number> {
+    let max = 0;
+    for (const k of keys) {
+      const ms = await this.kv.pttl(`lock:${k}`);
+      if (ms > 0) max = Math.max(max, Math.ceil(ms / 1000));
+    }
+    return max;
+  }
+
+  /** 실패 1회. 잠금 시간 안에 maxFails번 쌓이면 잠근다 */
+  async fail(keys: string[], policy: LockPolicy) {
+    for (const k of keys) {
+      const n = await this.kv.incr(`fail:${k}`, policy.lockMs);
+      if (n >= policy.maxFails) {
+        await this.kv.set(`lock:${k}`, '1', { pxMs: policy.lockMs });
+        await this.kv.del(`fail:${k}`);
+      }
+    }
+  }
+
+  async reset(keys: string[]) {
+    for (const k of keys) {
+      await this.kv.del(`fail:${k}`);
+      await this.kv.del(`lock:${k}`);
+    }
+  }
+}
+
+export type LoginResult =
+  | { ok: true; token: string; expiresAt: Date; admin: Omit<AdminPrincipal, 'sessionId'> }
+  | { ok: false; status: 401 | 403 | 429; error: string };
+
+export async function lockPolicy(configs: ConfigReader): Promise<LockPolicy> {
+  const a = await configs.get('auth.admin');
+  return { maxFails: a.maxFails, lockMs: a.lockMinutes * 60_000 };
+}
+
+export async function login(
+  db: DB,
+  throttle: LoginThrottle,
+  configs: ConfigReader,
+  input: { email: string; password: string; ip: string; userAgent: string },
+): Promise<LoginResult> {
+  const email = input.email.trim().toLowerCase();
+  const keys = [`e:${email}`, `ip:${input.ip}`];
+  const locked = await throttle.lockedFor(keys);
+  if (locked) return { ok: false, status: 429, error: `로그인 시도가 너무 많습니다. ${Math.ceil(locked / 60)}분 후 다시 시도하세요.` };
+
+  const [a] = await db.select().from(admins).where(eq(admins.email, email)).limit(1);
+  const valid = a ? await verifyPassword(input.password, a.passwordHash) : false;
+  if (!a || !valid) {
+    await throttle.fail(keys, await lockPolicy(configs));
+    return { ok: false, status: 401, error: '이메일 또는 비밀번호가 맞지 않습니다.' };
+  }
+  if (a.status !== 'active') return { ok: false, status: 403, error: '비활성화된 계정입니다.' };
+  await throttle.reset(keys);
+
+  const token = newToken();
+  const expiresAt = new Date(Date.now() + (await configs.get('auth.admin')).sessionHours * 3_600_000);
+  await db.insert(adminSessions).values({ adminId: a.id, tokenHash: sha256(token), expiresAt, ip: input.ip, userAgent: input.userAgent });
+  await db.update(admins).set({ lastLoginAt: new Date() }).where(eq(admins.id, a.id));
+  await db.insert(adminAuditLogs).values({ adminId: a.id, adminEmail: a.email, action: 'auth.login', ip: input.ip });
+  return { ok: true, token, expiresAt, admin: { id: a.id, email: a.email, name: a.name, role: a.role as AdminRole } };
+}
+
+/** Authorization: Bearer <token> → c.var.admin */
+export function adminAuth(db: DB): MiddlewareHandler<AdminEnv> {
+  return async (c, next) => {
+    const token = c.req.header('authorization')?.replace(/^Bearer\s+/i, '');
+    if (!token) return c.json({ error: '로그인이 필요합니다.' }, 401);
+    const [row] = await db
+      .select({ sessionId: adminSessions.id, id: admins.id, email: admins.email, name: admins.name, role: admins.role, status: admins.status })
+      .from(adminSessions)
+      .innerJoin(admins, eq(admins.id, adminSessions.adminId))
+      .where(and(eq(adminSessions.tokenHash, sha256(token)), isNull(adminSessions.revokedAt), gt(adminSessions.expiresAt, new Date())))
+      .limit(1);
+    if (!row || row.status !== 'active') return c.json({ error: '로그인이 만료되었습니다.' }, 401);
+    c.set('admin', { id: row.id, email: row.email, name: row.name, role: row.role as AdminRole, sessionId: row.sessionId });
+    await next();
+  };
+}
+
+/** 역할 제한. viewer는 조회만, operator는 운영 변경, owner는 비밀값·관리자·감사 로그까지 */
+export function requireRole(...roles: AdminRole[]): MiddlewareHandler<AdminEnv> {
+  return async (c, next) => {
+    if (!roles.includes(c.var.admin.role)) return c.json({ error: '권한이 없습니다.' }, 403);
+    await next();
+  };
+}
+
+/** 감사 로그 기록 */
+export async function audit(
+  db: DB,
+  c: Context<AdminEnv>,
+  action: string,
+  target?: { type: string; id: string | number },
+  detail: Record<string, unknown> = {},
+) {
+  const a = c.var.admin;
+  await db.insert(adminAuditLogs).values({
+    adminId: a.id,
+    adminEmail: a.email,
+    action,
+    targetType: target?.type ?? null,
+    targetId: target ? String(target.id) : null,
+    detail,
+    ip: clientIp(c),
+  });
+}

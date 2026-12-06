@@ -1,0 +1,26 @@
+# 로컬 개발용 DB. `docker compose up -d --wait` (moida_web의 `npm run dev`가 실행)
+# 5432는 다른 프로젝트가 쓰는 경우가 많아 5433으로 연다 (.env의 DATABASE_URL과 맞출 것)
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: moida
+      POSTGRES_PASSWORD: moida
+      POSTGRES_DB: moida
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # --wait가 DB 준비 완료까지 기다리도록
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U moida -d moida"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  # 캐시가 여러 서버에 걸쳐야 할 때 사용 (지금은 메모리 캐시로 충분)
+  redis:
+    image: redis:7
+    ports:
+      - "127.0.0.1:6380:6379"
+volumes:
+  pgdata:

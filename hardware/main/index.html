@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP32 Wi-Fi 설정</title>
+<style>
+  :root { --bg:#f4f6f8; --card:#fff; --text:#1c2430; --muted:#6b7684; --accent:#2563eb; --ok:#16a34a; --err:#dc2626; --line:#e3e8ee; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px 16px; background:var(--bg); color:var(--text);
+         font:16px/1.5 -apple-system, "Segoe UI", "Noto Sans KR", sans-serif; }
+  main { max-width:420px; margin:0 auto; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 20px; font-size:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:12px 0 4px; }
+  label:first-child { margin-top:0; }
+  input, select { width:100%; padding:10px 12px; font-size:16px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--text); }
+  input:focus, select:focus { outline:2px solid var(--accent); outline-offset:-1px; }
+  button { width:100%; padding:12px; font-size:16px; font-weight:600; border:0; border-radius:8px;
+           background:var(--accent); color:#fff; cursor:pointer; margin-top:16px; }
+  button.ghost { background:#fff; color:var(--accent); border:1px solid var(--accent); margin-top:8px; }
+  button:disabled { opacity:.5; cursor:default; }
+  #status { margin:0; padding:12px; border-radius:8px; background:#eef2f7; font-size:14px; }
+  #status.ok { background:#e8f7ee; color:var(--ok); }
+  #status.err { background:#fdecec; color:var(--err); }
+  dl { margin:12px 0 0; display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:14px; }
+  dt { color:var(--muted); } dd { margin:0; word-break:break-all; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Wi-Fi 설정</h1>
+  <p class="sub">ESP32가 접속할 공유기를 선택하세요.</p>
+
+  <form class="card" id="form">
+    <label for="ssid">네트워크 (SSID)</label>
+    <select id="list"><option value="">검색 중…</option></select>
+    <label for="ssid">또는 직접 입력</label>
+    <input id="ssid" name="ssid" maxlength="32" autocomplete="off" placeholder="SSID" required>
+    <label for="pass">비밀번호</label>
+    <input id="pass" name="pass" type="password" maxlength="63" autocomplete="off" placeholder="공개 네트워크는 비워 두세요">
+    <button type="submit" id="go">연결</button>
+    <button type="button" class="ghost" id="rescan">다시 검색</button>
+  </form>
+
+  <div class="card">
+    <p id="status">대기 중</p>
+    <dl id="info" hidden>
+      <dt>SSID</dt><dd id="i-ssid"></dd>
+      <dt>IP 주소</dt><dd id="i-ip"></dd>
+    </dl>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let timer = null;
+
+function setStatus(text, cls) { const s = $('status'); s.textContent = text; s.className = cls || ''; }
+
+async function scan() {
+  $('list').innerHTML = '<option value="">검색 중…</option>';
+  try {
+    const nets = await (await fetch('/scan')).json();
+    $('list').innerHTML = '<option value="">네트워크를 선택하세요</option>' +
+      nets.map(n => `<option value="${encodeURIComponent(n.ssid)}">${n.ssid.replace(/</g,'&lt;')} (${n.rssi} dBm${n.secure ? ', 🔒' : ''})</option>`).join('');
+  } catch (e) { $('list').innerHTML = '<option value="">검색 실패</option>'; }
+}
+
+$('list').onchange = () => { if ($('list').value) $('ssid').value = decodeURIComponent($('list').value); };
+$('rescan').onclick = scan;
+
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  $('go').disabled = true;
+  setStatus('연결 시도 중…');
+  $('info').hidden = true;
+  const body = new URLSearchParams({ ssid: $('ssid').value, pass: $('pass').value });
+  try { await fetch('/connect', { method: 'POST', body }); } catch (e) {}
+  clearInterval(timer);
+  timer = setInterval(poll, 1500);
+};
+
+async function poll() {
+  try {
+    const s = await (await fetch('/status')).json();
+    if (s.state === 'connected') {
+      clearInterval(timer); $('go').disabled = false;
+      setStatus('연결되었습니다. 상세 정보는 시리얼 콘솔에 출력됩니다.', 'ok');
+      $('i-ssid').textContent = s.ssid; $('i-ip').textContent = s.ip; $('info').hidden = false;
+    } else if (s.state === 'failed') {
+      clearInterval(timer); $('go').disabled = false;
+      setStatus('연결에 실패했습니다. SSID와 비밀번호를 확인하세요.', 'err');
+    }
+  } catch (e) { /* AP 채널이 바뀌는 동안 일시적으로 끊길 수 있음 */ }
+}
+
+scan(); poll();
+</script>
+</body>
+</html>

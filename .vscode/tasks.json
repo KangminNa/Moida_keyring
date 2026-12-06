@@ -1,0 +1,156 @@
+{
+    "version": "2.0.0",
+    "options": {
+        "cwd": "${workspaceFolder}/hardware",
+        "shell": {
+            "executable": "/bin/zsh",
+            "args": [
+                "-c"
+            ]
+        }
+    },
+    "tasks": [
+        {
+            "label": "IDF: Build",
+            "type": "shell",
+            "command": "source ~/.espressif/tools/activate_idf_v6.1.1.sh >/dev/null 2>&1 && idf.py build",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            }
+        },
+        {
+            "label": "IDF: Flash",
+            "type": "shell",
+            "command": "source ~/.espressif/tools/activate_idf_v6.1.1.sh >/dev/null 2>&1 && idf.py -p /dev/cu.usbserial-0001 flash",
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            }
+        },
+        {
+            "label": "IDF: Build & Flash",
+            "type": "shell",
+            "command": "source ~/.espressif/tools/activate_idf_v6.1.1.sh >/dev/null 2>&1 && idf.py -p /dev/cu.usbserial-0001 build flash",
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            }
+        },
+        {
+            "label": "IDF: Monitor",
+            "type": "shell",
+            "command": "source ~/.espressif/tools/activate_idf_v6.1.1.sh >/dev/null 2>&1 && idf.py -p /dev/cu.usbserial-0001 monitor",
+            "isBackground": true,
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            }
+        },
+        {
+            "label": "IDF: Build, Flash & Monitor",
+            "type": "shell",
+            "command": "source ~/.espressif/tools/activate_idf_v6.1.1.sh >/dev/null 2>&1 && idf.py -p /dev/cu.usbserial-0001 build flash monitor",
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
+            "isBackground": true,
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            }
+        },
+        {
+            "label": "IDF: Clean",
+            "type": "shell",
+            "command": "source ~/.espressif/tools/activate_idf_v6.1.1.sh >/dev/null 2>&1 && idf.py fullclean",
+            "problemMatcher": []
+        },
+        {
+            "label": "IDF: Menuconfig",
+            "type": "shell",
+            "command": "source ~/.espressif/tools/activate_idf_v6.1.1.sh >/dev/null 2>&1 && idf.py menuconfig",
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            }
+        },
+        {
+            "label": "IDF: OpenOCD",
+            "type": "shell",
+            "command": "source ~/.espressif/tools/activate_idf_v6.1.1.sh >/dev/null 2>&1 && openocd -f board/esp32-wrover-kit-3.3v.cfg",
+            "isBackground": true,
+            "problemMatcher": {
+                "pattern": {
+                    "regexp": "^__never_matches__$"
+                },
+                "background": {
+                    "activeOnStart": true,
+                    "beginsPattern": "Open On-Chip Debugger",
+                    "endsPattern": "Listening on port 3333 for gdb connections"
+                }
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            }
+        },
+        {
+            "label": "IDF: Build & OpenOCD",
+            "dependsOrder": "sequence",
+            "dependsOn": [
+                "IDF: Build & Flash",
+                "IDF: OpenOCD"
+            ],
+            "problemMatcher": []
+        },
+        {
+            "label": "IDF: QEMU (gdb 대기)",
+            "type": "shell",
+            "command": "${workspaceFolder}/.vscode/qemu.sh",
+            "isBackground": true,
+            "problemMatcher": {
+                "pattern": {
+                    "regexp": "^__never_matches__$"
+                },
+                "background": {
+                    "activeOnStart": true,
+                    "beginsPattern": "^__never__$",
+                    "endsPattern": "QEMU ready"
+                }
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            }
+        },
+        {
+            "label": "IDF: Build & QEMU",
+            "dependsOrder": "sequence",
+            "dependsOn": [
+                "IDF: Build",
+                "IDF: QEMU (gdb 대기)"
+            ],
+            "problemMatcher": []
+        }
+    ]
+}

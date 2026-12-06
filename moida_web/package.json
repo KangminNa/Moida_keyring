@@ -1,0 +1,34 @@
+{
+  "name": "moida-web",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "front",
+    "server",
+    "admin"
+  ],
+  "scripts": {
+    "dev": "node scripts/free-ports.mjs && npm run env:init -w @moida/server && npm run db:up && npm run db:migrate && concurrently -k -n server,admin -c blue,magenta \"npm:dev:server\" \"npm:dev:admin\"",
+    "dev:all": "node scripts/free-ports.mjs && npm run env:init -w @moida/server && npm run db:up && npm run db:migrate && concurrently -k -n server,admin,front -c blue,magenta,green \"npm:dev:server\" \"npm:dev:admin\" \"npm:dev:front\"",
+    "dev:front": "npm run dev -w @moida/front",
+    "dev:admin": "npm run dev -w @moida/admin",
+    "dev:server": "npm run dev -w @moida/server",
+    "stop": "node scripts/free-ports.mjs",
+    "db:up": "docker compose -f server/docker-compose.yml up -d --wait",
+    "db:down": "docker compose -f server/docker-compose.yml down",
+    "db:migrate": "npm run db:migrate -w @moida/server",
+    "build:front": "npm run build -w @moida/front",
+    "build:admin": "npm run build -w @moida/admin",
+    "admin:create": "npm run admin:create -w @moida/server --",
+    "admin:reset-password": "npm run admin:reset-password -w @moida/server --",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test --workspaces --if-present",
+    "prod:up": "docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build",
+    "prod:down": "docker compose -f docker-compose.prod.yml --env-file .env.prod down",
+    "prod:logs": "docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f server",
+    "prod:ps": "docker compose -f docker-compose.prod.yml --env-file .env.prod ps"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

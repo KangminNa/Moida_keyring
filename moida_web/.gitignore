@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.env
+.env.local
+server/drizzle/meta/_journal.json.bak
+.env.prod
