@@ -12,7 +12,7 @@ cd moida_web
 npm install                 # workspace 전체 (front·server·shared) 한 번에
 npm run dev:front           # http://localhost:5173
 npm test -w @moida/front    # 프로토콜·가상 키링·화면·템플릿·런타임 테스트
-npm run build:front         # front/dist (WebView에 넣을 결과물)
+npm run build:front         # front/dist (운영에서는 Docker web 이미지가 빌드해 nginx로 제공)
 ```
 
 앱은 **서버(`npm run dev` — :8787)가 떠 있어야** 시작된다: 시작 → 약관 → 키링 등록(=로그인) → 이메일 인증 → 홈.

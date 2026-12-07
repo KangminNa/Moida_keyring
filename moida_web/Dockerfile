@@ -1,6 +1,6 @@
 # MOIDA 운영 이미지 (빌드 위치: moida_web 폴더)
 #   docker build --target server -t moida-server .   # API 서버 (앱 API :8787, 관리자 API :8788)
-#   docker build --target web    -t moida-web .      # nginx: 앱 API 앞단 :8080 + 관리자 화면·API :8081
+#   docker build --target web    -t moida-web .      # nginx: 앱 화면(WebView)·앱 API :8080 + 관리자 화면·API :8081
 # 보통은 docker compose up -d --build 로 둘 다 빌드·실행한다 (docker-compose.yml)
 
 # ---- 공통: workspace 구성 파일 (의존성 레이어 캐시) ----
@@ -33,8 +33,18 @@ COPY admin admin
 ENV VITE_API_URL=""
 RUN npm run build -w @moida/admin
 
+# ---- 앱 화면(WebView) 빌드 ----
+FROM deps AS front-build
+RUN npm ci --workspace @moida/front --workspace @moida/shared --include=dev
+COPY shared shared
+COPY front front
+# 화면과 앱 API를 같은 도메인(nginx :8080)으로 제공 → API 주소는 비워 둔다(같은 출처)
+ENV VITE_API_URL=""
+RUN npm run build -w @moida/front
+
 # ---- nginx (마지막 단계라 --target 없이 빌드하면 이것) ----
 FROM nginx:1.27-alpine AS web
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=front-build /app/front/dist /usr/share/nginx/app
 COPY --from=admin-build /app/admin/dist /usr/share/nginx/admin
 EXPOSE 8080 8081

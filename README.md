@@ -9,7 +9,7 @@
 |---|---|---|
 | [hardware/](hardware/) | ESP32 펌웨어 (ESP-IDF 프로젝트) | BLE 수신·위젯 표시 구현 |
 | [moida_web/](moida_web/) | 웹: `front/` WebView 앱, `server/` API·어댑터·푸시 서버, `admin/` 관리자 콘솔, `shared/` 공통 타입 | front·server·admin 구현 |
-| [moida_android/](moida_android/) | Android 네이티브 (WebView 셸, 직접 만든 브릿지, BLE, 백그라운드, 알림 수집) | WebView로 `moida_web/front/dist` 표시. 브릿지 없음 |
+| [moida_android/](moida_android/) | Android 네이티브 (WebView 셸, 직접 만든 브릿지, BLE, 백그라운드, 알림 수집) | WebView로 서버의 앱 화면(https://keyring.moida.ai.kr/) 표시. 브릿지 없음 |
 | `ios/` | iOS 네이티브 (WKWebView 셸, 직접 만든 브릿지, BLE, 백그라운드) | 아직 없음 |
 | [docs/](docs/) | 설계 문서 (구조, 화면, ERD, 브릿지 약속) | |
 
@@ -26,11 +26,13 @@ VS Code 작업(Tasks)과 디버그 설정은 `hardware/`에서 실행되도록 �
 
 ## Android 앱 빌드
 
-웹 앱을 먼저 빌드해야 APK에 들어간다 (`moida_web/front/dist` → assets).
+앱 화면은 APK에 넣지 않고 서버에서 받는다 (`https://keyring.moida.ai.kr/`, `moida.webAppUrl` gradle 속성으로 변경).
+화면을 고치면 서버에 배포하는 것만으로 앱에 반영된다.
 
 ```sh
-cd moida_web && npm install && npm run build:front
-cd ../moida_android && ./gradlew assembleDebug   # 또는 Android Studio에서 Run
+cd moida_android && ./gradlew assembleDebug   # 또는 Android Studio에서 Run
 ```
+
+디버그 빌드는 PC의 개발 서버(`http://localhost:5173`, `adb reverse tcp:5173 tcp:5173` 필요)를 먼저 열고, 연결되지 않으면 운영 서버 화면을 연다.
 
 디버그 빌드는 PC Chrome의 `chrome://inspect`에서 WebView를 디버깅할 수 있다.

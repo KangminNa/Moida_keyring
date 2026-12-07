@@ -44,7 +44,7 @@ npm run dev:all        # 위 + 앱 front(:5173)
 | API 서버 | 이 PC에서 Node로 실행, 저장하면 자동 재시작 | Docker 이미지 (`Dockerfile`의 `server` 단계), 시작할 때 마이그레이션 |
 | 관리자 화면 | Vite 개발 서버 :5174 → 관리자 API :8788 | 빌드 결과를 nginx가 제공 :8081 (이 서버 127.0.0.1에만), `/admin` API도 같은 주소 |
 | 앱 API 입구 | :8787 직접 | nginx :8080 → 서버 (TLS는 그 앞단에서) |
-| 앱 화면 | Vite :5173 (`dev:all`) | Android 앱에 내장 (`build:front`) |
+| 앱 화면 | Vite :5173 (`dev:all`) | nginx가 앱 API와 같은 도메인의 `/`에서 제공 (Android WebView가 이 주소를 연다) |
 | 캐시·요청 제한·로그인 잠금 | Redis (`REDIS_URL` 없으면 메모리) | Redis |
 
 ### 운영 실행

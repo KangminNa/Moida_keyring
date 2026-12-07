@@ -9,9 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.example.moida_android.ui.theme.Moida_AndroidTheme
 
 class MainActivity : ComponentActivity() {
@@ -24,21 +22,11 @@ class MainActivity : ComponentActivity() {
             WebView.setWebContentsDebuggingEnabled(true)
         }
 
-        // 묶인 웹 앱이 없어도 디버그 빌드는 개발 서버로 열 수 있다
-        val webAppBundled = assets.list("")?.contains("index.html") == true ||
-            BuildConfig.WEB_DEV_URL.isNotEmpty()
-
+        // 앱 화면은 서버(BuildConfig.WEB_APP_URL)에서 받는다
         setContent {
             Moida_AndroidTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    if (webAppBundled) {
-                        MoidaWebView(Modifier.padding(innerPadding).fillMaxSize())
-                    } else {
-                        Text(
-                            text = "웹 앱이 없습니다.\nmoida_web 폴더에서 `npm run build:front`를 실행한 뒤 다시 빌드하세요.",
-                            modifier = Modifier.padding(innerPadding).padding(24.dp),
-                        )
-                    }
+                    MoidaWebView(Modifier.padding(innerPadding).fillMaxSize())
                 }
             }
         }
