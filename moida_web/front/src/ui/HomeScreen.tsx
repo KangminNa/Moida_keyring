@@ -5,6 +5,7 @@ import { findDefinition } from '../core/functions/catalog';
 import { DEVICE_WIDGET_MAX } from '../core/protocol';
 import type { LinkKind } from '../core/bridge/types';
 import { LiveKeyring } from './OledScreen';
+import { Logo } from './Logo';
 
 const LINK_LABEL: Record<LinkKind, string> = {
   'web-bluetooth': '키링 연결 (Bluetooth)',
@@ -37,7 +38,7 @@ export function HomeScreen({ runtime, snap, onAdd, onEdit, menu }: Props) {
   return (
     <main className="screen">
       <header className="topbar">
-        <h1>MOIDA KEY</h1>
+        <h1 className="brand-title"><Logo />MOIDA KEY</h1>
         <span className={`pill pill-${link.state}`}>
           <span className="dot" />
           {link.state === 'connected' ? link.deviceName : link.state === 'connecting' ? '연결 중…' : '연결 안 됨'}

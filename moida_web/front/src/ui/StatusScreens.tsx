@@ -3,6 +3,7 @@ import { ApiError, type PublicConfig } from '../core/server/api';
 import { errorMessage } from '../core/server/errors';
 import { go } from './router';
 import { LAST_LINK_KEY, compareVersion, type Services } from './services';
+import { Logo } from './Logo';
 
 type Phase = { kind: 'checking' } | { kind: 'down'; error: string } | { kind: 'maintenance'; message: string } | { kind: 'update'; min: string };
 
@@ -45,7 +46,7 @@ export function StartScreen({ s, onConfig, onOffline }: { s: Services; onConfig:
     };
   }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (phase.kind === 'checking') return <Center title="MOIDA KEY" body="확인하는 중…" />;
+  if (phase.kind === 'checking') return <Center logo title="MOIDA KEY" body="확인하는 중…" />;
   if (phase.kind === 'maintenance') return <Center title="점검 중입니다" body={phase.message || '잠시 후 다시 이용해 주세요.'} action={<button className="btn btn-ghost" onClick={() => setAttempt((n) => n + 1)}>다시 확인</button>} />;
   if (phase.kind === 'update') return <Center title="업데이트가 필요합니다" body={`이 버전(${s.appVersion})은 더 이상 지원하지 않습니다. ${phase.min} 이상으로 업데이트해 주세요.`} />;
   return (
@@ -73,9 +74,10 @@ export function ReplacedScreen({ code }: { code: string }) {
   return <Center title={title} body={body} action={<button className="btn btn-primary" onClick={() => go('/welcome', { replace: true })}>키링 다시 등록</button>} />;
 }
 
-export function Center({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
+export function Center({ title, body, action, logo }: { title: string; body?: string; action?: ReactNode; logo?: boolean }) {
   return (
     <main className="screen center-screen">
+      {logo && <Logo size={72} />}
       <h1>{title}</h1>
       {body && <p className="muted pre">{body}</p>}
       {action && <div className="col-actions">{action}</div>}
