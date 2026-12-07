@@ -17,11 +17,16 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // 앱 화면을 받아 올 서버 (moida_web Docker의 nginx가 화면과 앱 API를 같은 도메인으로 제공)
+        // 바꾸려면 gradle.properties 등에 moida.webAppUrl=https://...
+        val webAppUrl = providers.gradleProperty("moida.webAppUrl").getOrElse("https://keyring.moida.ai.kr/")
+        buildConfigField("String", "WEB_APP_URL", "\"$webAppUrl\"")
     }
 
     buildTypes {
         debug {
-            // 디버그 빌드는 이 주소(Vite 개발 서버)를 먼저 연다. 서버가 꺼져 있으면 assets의 moida_web/front/dist로 넘어간다.
+            // 디버그 빌드는 이 주소(Vite 개발 서버)를 먼저 연다. 서버가 꺼져 있으면 WEB_APP_URL(운영 서버)로 넘어간다.
             // 실제 기기·에뮬레이터 모두: `adb reverse tcp:5173 tcp:5173` 후 `cd moida_web && npm run dev:front`
             // 끄려면 gradle.properties 등에 moida.webDevUrl= (빈 값)
             val devUrl = providers.gradleProperty("moida.webDevUrl").getOrElse("http://localhost:5173/")
@@ -41,13 +46,6 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-
-    // WebView에 띄울 웹 앱: moida_web/에서 `npm run build:front`한 결과(front/dist)를 그대로 assets로 묶는다.
-    sourceSets {
-        getByName("main") {
-            assets.srcDir("../../moida_web/front/dist")
-        }
     }
 }
 
