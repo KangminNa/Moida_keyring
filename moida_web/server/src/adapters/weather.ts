@@ -18,6 +18,12 @@ function describe(code: number): { ko: string; icon: number } {
   return { ko: '-', icon: ICON.NONE };
 }
 
+/** Open-Meteo 응답 중 쓰는 부분 */
+interface OpenMeteo {
+  current: { temperature_2m: number; weather_code: number };
+  daily: { temperature_2m_max: number[]; temperature_2m_min: number[] };
+}
+
 /** loc = "지역 이름|위도,경도" */
 function parseLoc(loc = '') {
   const [place, coords = ''] = loc.includes('|') ? loc.split('|') : ['', loc];
@@ -40,7 +46,7 @@ export const weather: ServerAdapter = {
       '&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto';
     const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
     if (!res.ok) return fail(`UPSTREAM_${res.status}`);
-    const j = await res.json();
+    const j = (await res.json()) as OpenMeteo;
     const d = describe(j.current.weather_code);
     return {
       ok: true,

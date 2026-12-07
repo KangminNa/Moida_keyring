@@ -17,16 +17,21 @@
     "db:up": "docker compose -f server/docker-compose.yml up -d --wait",
     "db:down": "docker compose -f server/docker-compose.yml down",
     "db:migrate": "npm run db:migrate -w @moida/server",
+    "build": "concurrently -g -n server,front,admin -c blue,green,magenta \"npm:build:server\" \"npm:build:front\" \"npm:build:admin\"",
+    "build:server": "npm run typecheck -w @moida/shared -w @moida/server",
     "build:front": "npm run build -w @moida/front",
     "build:admin": "npm run build -w @moida/admin",
     "admin:create": "npm run admin:create -w @moida/server --",
     "admin:reset-password": "npm run admin:reset-password -w @moida/server --",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
-    "prod:up": "docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build",
-    "prod:down": "docker compose -f docker-compose.prod.yml --env-file .env.prod down",
-    "prod:logs": "docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f server",
-    "prod:ps": "docker compose -f docker-compose.prod.yml --env-file .env.prod ps"
+    "docker:build": "npm run docker:build:server && npm run docker:build:web",
+    "docker:build:server": "docker build --target server -t moida-server:local .",
+    "docker:build:web": "docker build --target web -t moida-web:local .",
+    "prod:up": "docker compose up -d --build",
+    "prod:down": "docker compose down",
+    "prod:logs": "docker compose logs -f server",
+    "prod:ps": "docker compose ps"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"

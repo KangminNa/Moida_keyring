@@ -9,6 +9,7 @@ import { RateLimiter, parseAllowlist, safeErrorMessage, setTrustProxy } from './
 import type { ServerAdapter } from './adapters/types';
 import { hashPassword, passwordProblem, seal, unseal, verifyPassword, last4, sha256 } from './lib/crypto';
 import { LoginThrottle } from './admin/auth';
+import { AdminGuard, adminGuard, type SecurityEvent } from './admin/guard';
 import { TokenSigner } from './lib/token';
 import { renderText } from './mail/templates';
 import { maskEmail } from './admin/routes';
@@ -97,9 +98,9 @@ describe('admin helpers', () => {
     const th = new LoginThrottle(new MemoryKv(() => t));
     const keys = ['e:a@b.c', 'ip:1.2.3.4'];
     const policy = { maxFails: 5, lockMs: 600_000 };
-    for (let i = 0; i < 4; i++) await th.fail(keys, policy);
+    for (let i = 0; i < 4; i++) expect(await th.fail(keys, policy)).toEqual([]);
     expect(await th.lockedFor(keys)).toBe(0);
-    await th.fail(keys, policy);
+    expect(await th.fail(keys, policy)).toEqual(keys);   // 이번에 잠긴 키를 알려 준다 (기록용)
     expect(await th.lockedFor(keys)).toBe(600);
     expect(await th.lockedFor(['ip:1.2.3.4'])).toBe(600);   // 같은 IP의 다른 이메일도 잠김
     t = 600_001;
@@ -155,8 +156,8 @@ describe('public API', () => {
 
   it('shares the cache across users and filters per request', async () => {
     const app = createApp({ corsOrigins: [], secrets: fakeSecrets({}), configs: fakeConfigs(), adapters: { echo } });
-    const a = await (await app.request('/adapters/echo?stop=100&route=1')).json();
-    const b = await (await app.request('/adapters/echo?stop=100&route=2')).json();
+    const a = (await (await app.request('/adapters/echo?stop=100&route=1')).json()) as any;
+    const b = (await (await app.request('/adapters/echo?stop=100&route=2')).json()) as any;
     expect(a.data.routes).toEqual(['1']);
     expect(b.data.routes).toEqual(['2']);
     expect(loads).toBe(1);
@@ -166,7 +167,7 @@ describe('public API', () => {
     const without = createApp({ corsOrigins: [], secrets: fakeSecrets({}), configs: fakeConfigs(), adapters: { bus } });
     const res = await without.request('/adapters/bus');
     expect(res.status).toBe(503);
-    expect((await res.json()).error).toBe('MISSING_KEY:DATA_GO_KR_KEY');
+    expect((await res.json() as any).error).toBe('MISSING_KEY:DATA_GO_KR_KEY');
 
     const withKey = createApp({ corsOrigins: [], secrets: fakeSecrets({ DATA_GO_KR_KEY: 'k-123' }), configs: fakeConfigs(), adapters: { bus } });
     expect((await withKey.request('/adapters/bus')).status).toBe(200);
@@ -179,17 +180,17 @@ describe('public API', () => {
       corsOrigins: [], secrets: fakeSecrets({}), adapters: { echo },
       configs: fakeConfigs({ adapters: { echo: { enabled: false, source: 'live', ttlOverride: null } } }),
     });
-    expect((await (await off.request('/adapters/echo?stop=1')).json()).error).toBe('ADAPTER_DISABLED');
+    expect((await (await off.request('/adapters/echo?stop=1')).json() as any).error).toBe('ADAPTER_DISABLED');
     const ttl = createApp({
       corsOrigins: [], secrets: fakeSecrets({}), adapters: { echo },
       configs: fakeConfigs({ adapters: { echo: { enabled: true, source: 'live', ttlOverride: 90 } } }),
     });
-    expect((await (await ttl.request('/adapters/echo?stop=2')).json()).ttl).toBe(90);
+    expect((await (await ttl.request('/adapters/echo?stop=2')).json() as any).ttl).toBe(90);
   });
 
   it('serves public app config', async () => {
     const app = createApp({ corsOrigins: [], secrets: fakeSecrets({}), configs: fakeConfigs() });
-    const cfg = await (await app.request('/config')).json();
+    const cfg = (await (await app.request('/config')).json()) as any;
     expect(cfg.app).toMatchObject({ minAppVersion: '0.0.0' });
     expect(cfg.terms).toMatchObject({ version: '2026-12', required: ['terms', 'privacy', 'age14'] });
     expect(cfg.inquiry.categories.map((x: { id: string }) => x.id)).toEqual(['question', 'feature', 'bug']);
@@ -245,7 +246,7 @@ describe('security', () => {
     const app = createApp({ corsOrigins: [], secrets: noSecrets, configs: fakeConfigs() });
     expect((await app.request('/admin/auth/me')).status).toBe(404);
     const res = await app.request('/health');
-    expect(await res.json()).toEqual({ ok: true });   // 내부 통계 없음
+    expect(await res.json() as any).toEqual({ ok: true });   // 내부 통계 없음
     expect(res.headers.get('x-frame-options')).toBe('DENY');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   });
@@ -276,6 +277,57 @@ describe('security', () => {
     expect(ok.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     expect(ok.headers.get('cache-control')).toBe('no-store');
     setTrustProxy(false);
+  });
+
+  it('admin guard blocks an IP after repeated failures, logs it, and can unblock', async () => {
+    let t = 0;
+    const kv = new MemoryKv(() => t);
+    const guard = new AdminGuard(kv);
+    const events: SecurityEvent[] = [];
+    const admin = new Hono().get('/ping', (c) => c.json({ ok: true })).get('/secret', (c) => c.json({ error: 'no' }, 401));
+    const cfg: ConfigReader = {
+      get: async (k) => (k === 'auth.admin' ? { ...configDefault('auth.admin'), suspiciousLimit: 5, suspiciousWindowMinutes: 10, banMinutes: 60 } : configDefault(k)) as never,
+    };
+    const app = createAdminApp({
+      corsOrigins: [],
+      allowedIps: '',
+      configs: cfg,
+      admin,
+      guard: adminGuard({ guard, limiter: new RateLimiter(kv), configs: cfg, log: async (e) => void events.push(e) }),
+    });
+    setTrustProxy(true);
+    const from = (ip: string) => ({ headers: { 'x-forwarded-for': ip } });
+    for (let i = 0; i < 4; i++) expect((await app.request('/admin/secret', from('1.1.1.1'))).status).toBe(401);
+    expect((await app.request('/admin/ping', from('1.1.1.1'))).status).toBe(200);   // 아직 차단 전
+    expect((await app.request('/admin/nope', from('1.1.1.1'))).status).toBe(404);   // 5번째 실패 → 차단
+    expect(events.map((e) => e.action)).toEqual(['security.ip_blocked']);
+    const blocked = await app.request('/admin/ping', from('1.1.1.1'));
+    expect(blocked.status).toBe(403);
+    expect(await blocked.json()).toMatchObject({ error: 'BLOCKED' });
+    expect((await app.request('/admin/ping', from('2.2.2.2'))).status).toBe(200);   // 다른 IP는 그대로
+    await guard.unblock('1.1.1.1');
+    expect((await app.request('/admin/ping', from('1.1.1.1'))).status).toBe(200);
+    t = 3_600_001;
+    expect(await guard.blockedFor('1.1.1.1')).toBe(0);
+    setTrustProxy(false);
+  });
+
+  it('admin guard limits requests per IP per minute', async () => {
+    const kv = new MemoryKv(() => 0);
+    const cfg: ConfigReader = {
+      get: async (k) => (k === 'auth.admin' ? { ...configDefault('auth.admin'), requestsPerMinute: 30 } : configDefault(k)) as never,
+    };
+    const app = createAdminApp({
+      corsOrigins: [],
+      allowedIps: '',
+      configs: cfg,
+      admin: new Hono().get('/ping', (c) => c.json({ ok: true })),
+      guard: adminGuard({ guard: new AdminGuard(kv), limiter: new RateLimiter(kv), configs: cfg, log: async () => {} }),
+    });
+    for (let i = 0; i < 30; i++) expect((await app.request('/admin/ping')).status).toBe(200);
+    const res = await app.request('/admin/ping');
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBeTruthy();
   });
 
   it('does not leak query params (emails) into error logs', () => {

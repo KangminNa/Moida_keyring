@@ -121,6 +121,8 @@ export interface AdminAppDeps {
   configs: ConfigReader;
   /** /admin 하위 라우트 (admin/routes.ts) */
   admin: Hono<any>;
+  /** 이상 접근 IP 차단·요청 수 제한 (admin/guard.ts). 없으면 끈다 */
+  guard?: MiddlewareHandler;
 }
 
 /**
@@ -131,6 +133,7 @@ export function createAdminApp(deps: AdminAppDeps) {
   const app = new Hono();
   app.onError(onError);
   app.use('*', ipAllowlist(deps.allowedIps));
+  if (deps.guard) app.use('*', deps.guard);
   app.use(
     '*',
     secureHeaders({

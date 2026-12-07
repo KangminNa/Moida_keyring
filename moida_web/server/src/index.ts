@@ -17,6 +17,7 @@ import { parseMasterKey } from './lib/crypto';
 import { TokenSigner } from './lib/token';
 import { Mailer } from './mail/mailer';
 import { ConfigStore } from './settings/configs';
+import { AdminGuard, adminGuard, securityLogger } from './admin/guard';
 import { SecretStore } from './settings/secrets';
 
 if (!env.SECRETS_MASTER_KEY) {
@@ -34,6 +35,8 @@ const kv = createKv(env.REDIS_URL);   // Redis 또는 메모리
 const cache = new AdapterCache(kv.kv);
 const limiter = new RateLimiter(kv.kv);
 const throttle = new LoginThrottle(kv.kv);
+const guard = new AdminGuard(kv.kv);
+const securityLog = securityLogger(db);
 const mailer = new Mailer(db, configs, secrets, env.MAIL_TRANSPORT);
 const setup = new SetupGate(db, kv.kv);
 const push = new PushService(db, configs, secrets);
@@ -69,7 +72,8 @@ const adminApp = createAdminApp({
   corsOrigins: splitList(env.ADMIN_CORS_ORIGINS),
   allowedIps: env.ADMIN_ALLOWED_IPS,
   configs,
-  admin: adminRoutes({ db, secrets, configs, mailer, cache, setup, throttle, kvStatus: kv.status, kv: kv.kv, push, adapterNames: Object.keys(adapters) }),
+  guard: adminGuard({ guard, limiter, configs, log: securityLog }),
+  admin: adminRoutes({ db, secrets, configs, mailer, cache, setup, throttle, kvStatus: kv.status, kv: kv.kv, push, securityLog, guard, adapterNames: Object.keys(adapters) }),
 });
 const adminServer = serve({ fetch: adminApp.fetch, port: env.ADMIN_PORT, hostname: env.ADMIN_HOST }, (info) => {
   const local = ['127.0.0.1', 'localhost', '::1'].includes(env.ADMIN_HOST);

@@ -31,6 +31,7 @@ import { isSecretName, type SecretStore } from '../settings/secrets';
 import type { AdapterCache } from '../cache';
 import { ADMIN_ROLES, LoginThrottle, adminAuth, audit, clientIp, lockPolicy, login, requireRole, type AdminEnv } from './auth';
 import type { SetupGate } from './setup';
+import type { AdminGuard, SecurityLog } from './guard';
 import type { PushResult, PushService } from '../push/service';
 
 export interface AdminDeps {
@@ -50,6 +51,10 @@ export interface AdminDeps {
   kv: Kv;
   /** FCM 푸시 */
   push: PushService;
+  /** 보안 이벤트 기록 (로그인 실패·잠금·차단). 없으면 기록하지 않는다 */
+  securityLog?: SecurityLog;
+  /** IP 차단 해제용 */
+  guard?: AdminGuard;
 }
 
 const OPERATORS = ['owner', 'operator'] as const;
@@ -80,6 +85,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 export function adminRoutes(deps: AdminDeps) {
   const { db, secrets, configs, mailer, cache, setup, adapterNames, throttle, kvStatus, kv, push } = deps;
+  const securityLog: SecurityLog = deps.securityLog ?? (async () => {});
   const r = new Hono<AdminEnv>();
 
   // ---------------------------------------------------------------- 인증
@@ -87,7 +93,7 @@ export function adminRoutes(deps: AdminDeps) {
   r.post('/auth/login', async (c) => {
     const b = await body(c, z.object({ email: z.string().email(), password: z.string().min(1) }));
     if (b instanceof Response) return b;
-    const res = await login(db, throttle, configs, { ...b, ip: clientIp(c), userAgent: c.req.header('user-agent') ?? '' });
+    const res = await login(db, throttle, configs, { ...b, ip: clientIp(c), userAgent: c.req.header('user-agent') ?? '' }, securityLog);
     if (!res.ok) return c.json({ error: res.error }, res.status);
     return c.json({ token: res.token, expiresAt: res.expiresAt, admin: res.admin });
   });
@@ -113,6 +119,7 @@ export function adminRoutes(deps: AdminDeps) {
     if (!(await setup.needsSetup())) return c.json({ error: '이미 관리자가 있습니다. 로그인하세요.' }, 409);
     if (!(await setup.verify(b.code))) {
       await throttle.fail(keys, await lockPolicy(configs));
+      await securityLog({ action: 'setup.code_failed', ip, email: b.email.trim().toLowerCase() });
       return c.json({ error: '설정 코드가 맞지 않습니다. 서버 로그에 찍힌 코드를 확인하세요.' }, 403);
     }
     const problem = passwordProblem(b.password, (await configs.get('auth.admin')).passwordMinLength);
@@ -151,6 +158,17 @@ export function adminRoutes(deps: AdminDeps) {
       .set({ revokedAt: new Date() })
       .where(and(eq(adminSessions.adminId, a.id), ne(adminSessions.id, c.var.admin.sessionId), isNull(adminSessions.revokedAt)));
     await audit(db, c, 'auth.password_change');
+    return c.json({ ok: true });
+  });
+
+  // ---------------------------------------------------------------- 보안 (owner)
+
+  /** 차단된 IP 풀기 (이상 접근 차단·로그인 잠금). 차단 기록은 감사 로그에서 security.·auth.로 찾는다 */
+  r.delete('/security/blocks/:ip', requireRole('owner'), async (c) => {
+    if (!deps.guard) return c.json({ error: '차단 기능이 꺼져 있습니다.' }, 400);
+    const ip = c.req.param('ip').trim();
+    await deps.guard.unblock(ip);
+    await audit(db, c, 'security.ip_unblocked', { type: 'ip', id: ip });
     return c.json({ ok: true });
   });
 

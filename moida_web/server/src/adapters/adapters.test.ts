@@ -146,18 +146,18 @@ describe('adapter route', () => {
     const auth = { headers: { authorization: 'Bearer good' } };
     const r1 = await app.request('/adapters/bus-seoul?arsId=02119&route=3412', auth);
     expect(r1.status).toBe(200);
-    expect((await r1.json()).data.route).toBe('3412');   // 가짜 데이터 (키 없이)
+    expect((await r1.json() as any).data.route).toBe('3412');   // 가짜 데이터 (키 없이)
     expect((await app.request('/adapters/bus-seoul?arsId=02119&route=3412', auth)).status).toBe(200);
     const r3 = await app.request('/adapters/bus-seoul?arsId=02119&route=3412', auth);
     expect(r3.status).toBe(429);
-    expect((await r3.json()).error).toBe('QUOTA_EXCEEDED');
+    expect((await r3.json() as any).error).toBe('QUOTA_EXCEEDED');
   });
 
   it('asks for the key when source is live and no key is set', async () => {
     const app = createApp({ corsOrigins: [], secrets, configs: configs() });
     const res = await app.request('/adapters/subway-seoul?station=강변&line=2&dir=잠실');
     expect(res.status).toBe(503);
-    expect((await res.json()).error).toBe('MISSING_KEY:SEOUL_OPEN_DATA_KEY');
+    expect((await res.json() as any).error).toBe('MISSING_KEY:SEOUL_OPEN_DATA_KEY');
   });
 });
 
