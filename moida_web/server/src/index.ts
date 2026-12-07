@@ -19,7 +19,9 @@ import { Mailer } from './mail/mailer';
 import { ConfigStore } from './settings/configs';
 import { AdminGuard, adminGuard, securityLogger } from './admin/guard';
 import { AppGate, gateMiddleware, gateRoutes } from './app-api/gate';
+import { lookupRoutes } from './lookup/transit';
 import { SecretStore } from './settings/secrets';
+import type { Context } from 'hono';
 
 if (!env.SECRETS_MASTER_KEY) {
   console.error('SECRETS_MASTER_KEY가 없습니다. .env에 넣어 주세요 (생성: openssl rand -base64 32)');
@@ -54,6 +56,11 @@ try {
   console.error(safeErrorMessage(err));
 }
 
+const appAuthenticate = async (c: Context) => {
+  const r = await authenticate(db, signer, c.req.header('authorization'));
+  return r.ok ? ({ ok: true, keyringId: r.principal.keyringId } as const) : r;
+};
+
 // ---- 공개 서버: 앱이 부르는 API. /admin은 없다 ----
 const publicApp = createApp({
   corsOrigins: splitList(env.CORS_ORIGINS),
@@ -65,10 +72,8 @@ const publicApp = createApp({
   gate: gateOn
     ? { middleware: gateMiddleware(appGate), routes: gateRoutes({ db, gate: appGate, throttle, configs, log: securityLog, enabled: true }) }
     : { middleware: async (_c, next) => next(), routes: gateRoutes({ db, gate: appGate, throttle, configs, log: securityLog, enabled: false }) },
-  authenticate: async (c) => {
-    const r = await authenticate(db, signer, c.req.header('authorization'));
-    return r.ok ? { ok: true, keyringId: r.principal.keyringId } : r;
-  },
+  authenticate: appAuthenticate,
+  lookup: lookupRoutes({ kv: kv.kv, secrets, limiter, authenticate: appAuthenticate }),
 });
 const publicServer = serve({ fetch: publicApp.fetch, port: env.PORT, hostname: env.HOST }, (info) => {
   console.log(`app API    http://${env.HOST}:${info.port} (mail: ${env.MAIL_TRANSPORT}, trust proxy: ${env.TRUST_PROXY}, kv: ${kv.status().backend}, gate: ${env.APP_GATE})`);

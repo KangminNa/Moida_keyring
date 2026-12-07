@@ -4,25 +4,34 @@ import type { InstalledFunction, SettingDef } from '../core/functions/types';
 import type { Bitmap } from '../core/display/bitmap';
 import { renderWidget } from '../core/display/render';
 import { withDefaults, type KeyRuntime } from '../core/runtime';
+import type { ServerApi } from '../core/server/api';
 import { OledScreen } from './OledScreen';
 import { raster } from './raster';
+import { BusPicker, SubwayPicker } from './TransitPicker';
 
 interface Props {
   runtime: KeyRuntime;
   functionId: string;
   existing?: InstalledFunction;
   onDone: () => void;
+  /** 버스·지하철 검색용 (키링 등록 상태일 때만). 없으면 직접 입력 */
+  lookupApi?: ServerApi;
 }
 
 /** 정의서의 settings로 설정 화면을 자동으로 만든다. */
-export function SetupScreen({ runtime, functionId, existing, onDone }: Props) {
+export function SetupScreen({ runtime, functionId, existing, onDone, lookupApi }: Props) {
   const def = findDefinition(functionId)!;
   const [values, setValues] = useState<Record<string, string>>(() => withDefaults(def, existing?.settings ?? {}));
   const [preview, setPreview] = useState<{ bitmap?: Bitmap; error?: string; loading?: boolean }>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const set = (key: string, v: string) => setValues((s) => ({ ...s, [key]: v }));
+  const [manual, setManual] = useState(false);
+  // 직접 입력으로 정류소 번호를 바꾸면 고르기에서 넣은 정류장 이름은 맞지 않으므로 지운다
+  const set = (key: string, v: string) => setValues((s) => ({ ...s, [key]: v, ...(key === 'arsId' ? { stopName: '' } : {}) }));
+  const setMany = (patch: Record<string, string>) => setValues((s) => ({ ...s, ...patch }));
+  const canPick = !!def.picker && !!lookupApi;
+  const picking = canPick && !manual;
 
   const runPreview = async () => {
     setPreview({ loading: true });
@@ -80,9 +89,20 @@ export function SetupScreen({ runtime, functionId, existing, onDone }: Props) {
         }}
       >
         {def.settings.length === 0 && <p className="muted">설정할 항목이 없습니다.</p>}
-        {def.settings.map((s) => (
-          <Field key={s.key} def={s} value={values[s.key] ?? ''} onChange={(v) => set(s.key, v)} />
+        {picking && lookupApi && (def.picker === 'subway' ? (
+          <SubwayPicker api={lookupApi} values={values} setMany={setMany} />
+        ) : (
+          <BusPicker api={lookupApi} values={values} setMany={setMany} multi={def.picker === 'bus-multi'} />
         ))}
+        {!picking &&
+          def.settings
+            .filter((s) => !s.hidden)
+            .map((s) => <Field key={s.key} def={s} value={values[s.key] ?? ''} onChange={(v) => set(s.key, v)} />)}
+        {canPick && (
+          <button type="button" className="link-btn" onClick={() => setManual((m) => !m)}>
+            {manual ? '검색해서 고르기' : '찾는 게 없나요? 직접 입력'}
+          </button>
+        )}
 
         <div className="preview-box">
           <div className="section-head">

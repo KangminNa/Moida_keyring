@@ -33,6 +33,6 @@ VS Code 작업(Tasks)과 디버그 설정은 `hardware/`에서 실행되도록 �
 cd moida_android && ./gradlew assembleDebug   # 또는 Android Studio에서 Run
 ```
 
-디버그 빌드는 PC의 개발 서버(`http://localhost:5173`, `adb reverse tcp:5173 tcp:5173` 필요)를 먼저 열고, 연결되지 않으면 운영 서버 화면을 연다.
+디버그 빌드도 기본은 운영 서버 화면을 연다. PC의 개발 화면으로 테스트하려면 `~/.gradle/gradle.properties`에 `moida.webDevUrl=http://localhost:5173/`을 넣는다 (`adb reverse tcp:5173 tcp:5173`, `adb reverse tcp:8787 tcp:8787` 필요).
 
 디버그 빌드는 PC Chrome의 `chrome://inspect`에서 WebView를 디버깅할 수 있다.

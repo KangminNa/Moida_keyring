@@ -26,10 +26,12 @@ android {
 
     buildTypes {
         debug {
-            // 디버그 빌드는 이 주소(Vite 개발 서버)를 먼저 연다. 서버가 꺼져 있으면 WEB_APP_URL(운영 서버)로 넘어간다.
-            // 실제 기기·에뮬레이터 모두: `adb reverse tcp:5173 tcp:5173` 후 `cd moida_web && npm run dev:front`
-            // 끄려면 gradle.properties 등에 moida.webDevUrl= (빈 값)
-            val devUrl = providers.gradleProperty("moida.webDevUrl").getOrElse("http://localhost:5173/")
+            // 디버그 빌드도 기본은 운영 서버(WEB_APP_URL)를 연다 (관리자 로그인 게이트·실제 메일 그대로 테스트).
+            // PC의 개발 화면을 열고 싶을 때만 ~/.gradle/gradle.properties 등에
+            //   moida.webDevUrl=http://localhost:5173/
+            // 을 넣고 `adb reverse tcp:5173 tcp:5173 && adb reverse tcp:8787 tcp:8787`, `cd moida_web && npm run dev:all`.
+            // (개발 서버는 MAIL_TRANSPORT=console이라 메일은 PC 서버 로그에만 찍힌다)
+            val devUrl = providers.gradleProperty("moida.webDevUrl").getOrElse("")
             buildConfigField("String", "WEB_DEV_URL", "\"$devUrl\"")
         }
         release {

@@ -89,7 +89,16 @@ export function App({ s }: { s: Services }) {
   }
   if (section === 'setup' && sub) {
     const existing = third ? snap.installed.find((i) => i.instanceId === third) : undefined;
-    return <SetupScreen key={third ?? sub} runtime={s.runtime} functionId={sub} existing={existing} onDone={() => go('/home', { replace: true })} />;
+    return (
+      <SetupScreen
+        key={third ?? sub}
+        runtime={s.runtime}
+        functionId={sub}
+        existing={existing}
+        onDone={() => go('/home', { replace: true })}
+        lookupApi={session && !offline ? s.api : undefined}
+      />
+    );
   }
 
   // 홈

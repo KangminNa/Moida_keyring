@@ -71,6 +71,20 @@ export interface AppNotice {
   read: boolean;
 }
 
+export interface BusStop {
+  arsId: string;
+  name: string;
+  /** 다음 정류장 (같은 이름 정류장이 길 양쪽에 있을 때 방향 구분) */
+  nextStop: string;
+  routes: { route: string; direction: string }[];
+}
+
+export interface SubwayLine {
+  line: string;
+  label: string;
+  directions: { dir: string; label: string }[];
+}
+
 export class ServerApi {
   private refreshing: Promise<void> | null = null;
 
@@ -153,6 +167,18 @@ export class ServerApi {
       }
       throw e;
     }
+  }
+
+  // ---- 설정 화면 검색 (로그인 필요) ----
+
+  busStops(q: string) {
+    return this.call<{ items: BusStop[]; more?: number }>('GET', `/lookup/bus/stops?q=${encodeURIComponent(q)}`);
+  }
+  busStop(arsId: string) {
+    return this.call<BusStop>('GET', `/lookup/bus/stops/${encodeURIComponent(arsId)}`);
+  }
+  subwayStation(q: string) {
+    return this.call<{ station: string; lines: SubwayLine[] }>('GET', `/lookup/subway/stations?q=${encodeURIComponent(q)}`);
   }
 
   // ---- 내부 ----
