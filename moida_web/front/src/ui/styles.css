@@ -234,3 +234,16 @@ details.card summary { cursor: pointer; font-weight: 600; }
 .dot-new { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); margin-right: 6px; vertical-align: middle; }
 .tag-important { font-size: 12px; color: var(--danger); font-weight: 700; }
 .card-read .card-title { font-weight: 500; }
+
+/* 버스·지하철 고르기 (TransitPicker) */
+.picker { display: flex; flex-direction: column; gap: 14px; }
+.picker-search { display: flex; gap: 8px; }
+.picker-search .search { flex: 1; min-width: 0; }
+.picker-search .btn { flex: none; }
+.picker-results { margin-top: 8px; }
+.picked {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); padding: 12px 14px;
+}
+.picked > div { display: flex; flex-direction: column; min-width: 0; }
+.route-chips button { min-width: 64px; }

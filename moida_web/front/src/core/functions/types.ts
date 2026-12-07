@@ -27,6 +27,8 @@ export interface SettingDef {
   placeholder?: string;
   help?: string;
   options?: SettingOption[];
+  /** 직접 입력 화면에 보이지 않는 값 (고르기 화면이 채운다: 정류장 이름 등) */
+  hidden?: boolean;
 }
 
 /**
@@ -62,6 +64,11 @@ export interface FunctionDefinition {
   /** true면 카탈로그에 보이지만 설치할 수 없음 (네이티브 기능 필요 등) */
   comingSoon?: string;
   settings: SettingDef[];
+  /**
+   * 설정 화면에서 검색해 고르기 (ui/TransitPicker.tsx). 서버 검색이 안 되면 settings로 직접 입력
+   *  bus = 정류장 + 노선 하나, bus-multi = 정류장 + 노선 여러 개, subway = 역 + 호선 + 방면
+   */
+  picker?: 'bus' | 'bus-multi' | 'subway';
   trigger: { type: 'interval' | 'on_notification' | 'manual' };
   /** 없으면 설정값만으로 화면을 만든다 */
   fetch?: { adapter: string; params: Record<string, string> };

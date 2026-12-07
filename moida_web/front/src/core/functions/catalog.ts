@@ -16,7 +16,11 @@ const CITIES = [
   ['제주', '33.4996,126.5312'],
 ].map(([name, coords]) => ({ value: `${name}|${coords}`, label: name }));
 
-const SUBWAY_LINES = ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((n) => ({ value: n, label: `${n}호선` }));
+/** 서버 어댑터(seoulSubway LINE_ID)와 같은 값 */
+const SUBWAY_LINES = [
+  '1', '2', '3', '4', '5', '6', '7', '8', '9',
+  '경의중앙', '수인분당', '신분당', '공항철도', '경춘', '우이신설', '서해', '경강', 'GTX-A',
+].map((n) => ({ value: n, label: /^\d+$/.test(n) ? `${n}호선` : n.endsWith('선') ? n : `${n}선` }));
 
 export const CATALOG: FunctionDefinition[] = [
   {
@@ -25,7 +29,9 @@ export const CATALOG: FunctionDefinition[] = [
     name: '버스 도착 정보',
     description: '버스가 정류장으로 다가오는 모습과 남은 시간을 보여 줍니다. (서울 버스 실시간)',
     category: 'transport',
+    picker: 'bus',
     settings: [
+      { key: 'stopName', label: '정류장', type: 'text', hidden: true },
       { key: 'arsId', label: '정류소 번호', type: 'text', required: true, placeholder: '02119', help: '정류장 표지판에 적힌 5자리 번호 (서울)' },
       { key: 'route', label: '버스 번호', type: 'text', required: true, placeholder: '3412' },
     ],
@@ -52,7 +58,9 @@ export const CATALOG: FunctionDefinition[] = [
     name: '버스 여러 노선',
     description: '한 정류장의 여러 노선을 한 화면에서 비교합니다. (서울 버스 실시간)',
     category: 'transport',
+    picker: 'bus-multi',
     settings: [
+      { key: 'stopName', label: '정류장', type: 'text', hidden: true },
       { key: 'arsId', label: '정류소 번호', type: 'text', required: true, placeholder: '02119', help: '정류장 표지판에 적힌 5자리 번호 (서울)' },
       { key: 'routes', label: '버스 번호들', type: 'text', required: true, placeholder: '3412, 320, 2016', help: '쉼표로 구분, 3개까지 표시' },
     ],
@@ -71,6 +79,7 @@ export const CATALOG: FunctionDefinition[] = [
     name: '지하철 도착 정보',
     description: '열차가 내 역으로 들어오는 모습과 남은 시간을 보여 줍니다. (서울 지하철 실시간)',
     category: 'transport',
+    picker: 'subway',
     settings: [
       { key: 'line', label: '호선', type: 'select', required: true, default: '2', options: SUBWAY_LINES },
       { key: 'station', label: '역', type: 'text', required: true, placeholder: '강변' },

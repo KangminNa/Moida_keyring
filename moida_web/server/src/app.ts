@@ -34,6 +34,8 @@ export interface AppDeps {
   authenticate?: (c: Context) => Promise<{ ok: true; keyringId: string } | { ok: false; status: 401 | 403; error: string }>;
   /** ⚠ 임시 테스트 게이트 (app-api/gate.ts): 관리자 로그인한 폰만 앱 API 사용. 출시 전에 지운다 */
   gate?: { middleware: MiddlewareHandler; routes: Hono<any> };
+  /** 설정 화면용 검색: 버스 정류장·노선, 지하철 역·방면 (lookup/transit.ts) */
+  lookup?: Hono<any>;
 }
 
 /**
@@ -108,6 +110,7 @@ export function createApp(deps: AppDeps) {
     return c.json(res);
   });
 
+  if (deps.lookup) app.route('/lookup', deps.lookup);
   if (deps.appApi) app.route('/', deps.appApi);
 
   return app;
