@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api, session, type Admin } from '../api';
 import { ErrorText, useAction } from '../lib';
+import { Logo } from '../Logo';
 
 export function LoginPage({ onLogin }: { onLogin: (a: Admin) => void }) {
   const [email, setEmail] = useState('');
@@ -19,7 +20,7 @@ export function LoginPage({ onLogin }: { onLogin: (a: Admin) => void }) {
   return (
     <div className="login">
       <form onSubmit={submit} className="card form">
-        <h1>MOIDA KEY 관리자</h1>
+        <h1 className="login-title"><Logo size={36} />MOIDA KEY 관리자</h1>
         <label>
           이메일
           <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />

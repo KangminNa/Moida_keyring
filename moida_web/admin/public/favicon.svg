@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- MOIDA KEY 로고 B안: 글자 그대로 O.D, 점이 아래쪽 마침표. 웹·관리자 favicon과 Android 아이콘이 이 도형을 따른다 -->
+  <rect width="100" height="100" rx="22" fill="#EEF0FB"/>
+  <g transform="translate(14.3 15) scale(0.7)">
+    <path fill="#3A44B4" fill-rule="evenodd" d="M5.5 50a21.5 21.5 0 1 0 43 0a21.5 21.5 0 1 0 -43 0Z M14.5 50a12.5 12.5 0 1 0 25 0a12.5 12.5 0 1 0 -25 0Z"/>
+    <path fill="#3A44B4" fill-rule="evenodd" d="M61 28.5H75a21.5 21.5 0 0 1 0 43H61Z M70 37.5V62.5H75a12.5 12.5 0 0 0 0 -25Z"/>
+    <circle cx="54.8" cy="66.5" r="5" fill="#4F57D6"/>
+  </g>
+</svg>

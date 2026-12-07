@@ -52,6 +52,9 @@ h2 { font-size: 15px; }
 
 .topbar { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
 .topbar h1 { flex: 1; }
+.brand-title { display: flex; align-items: center; gap: 8px; }
+.logo { flex: none; display: block; }
+.center-screen .logo { margin: 0 auto 4px; }
 .back {
   border: 0; background: none; font-size: 30px; line-height: 1; padding: 0 8px 4px 0; cursor: pointer;
 }

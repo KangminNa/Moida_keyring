@@ -10,6 +10,7 @@ import { errorMessage, isCode } from '../../core/server/errors';
 import { LiveKeyring } from '../OledScreen';
 import { back, go } from '../router';
 import { LAST_LINK_KEY, type AppState, type Services } from '../services';
+import { Logo } from '../Logo';
 
 const STEPS = ['약관', '준비', '찾기', '확인', '이메일'];
 
@@ -28,7 +29,7 @@ function Shell({ step, title, children, canBack = true }: { step?: number; title
     <main className="screen">
       <header className="topbar">
         {canBack && <button className="back" onClick={back} aria-label="뒤로">‹</button>}
-        <h1>{title}</h1>
+        {title === 'MOIDA KEY' ? <h1 className="brand-title"><Logo />{title}</h1> : <h1>{title}</h1>}
       </header>
       {step !== undefined && <Steps at={step} />}
       {children}

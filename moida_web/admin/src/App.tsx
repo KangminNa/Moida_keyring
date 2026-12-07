@@ -10,6 +10,7 @@ import { SettingsPage } from './pages/Settings';
 import { AuditPage } from './pages/Audit';
 import { AccountPage, AdminsPage } from './pages/Admins';
 import { NoticesPage } from './pages/Notices';
+import { Logo } from './Logo';
 
 const NAV = [
   { path: 'dashboard', label: '대시보드' },
@@ -81,7 +82,7 @@ export function App() {
   return (
     <div className="layout">
       <aside className="side">
-        <div className="brand">MOIDA KEY<small>관리자</small></div>
+        <div className="brand"><Logo size={32} /><span>MOIDA KEY<small>관리자</small></span></div>
         <nav>
           {NAV.filter((n) => !n.owner || can.own(admin)).map((n) => (
             <a key={n.path} href={`#/${n.path}`} className={section === n.path ? 'on' : ''}>{n.label}</a>
