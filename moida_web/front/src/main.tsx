@@ -9,6 +9,7 @@ import { NoticeService } from './core/server/notices';
 import { PushService } from './core/server/push';
 import { NativeBridge } from './core/bridge/native';
 import { App } from './ui/App';
+import { Gate } from './ui/GateScreen';
 import { raster } from './ui/raster';
 import { go } from './ui/router';
 import { detectPlatform, type Services } from './ui/services';
@@ -17,7 +18,8 @@ import './ui/styles.css';
 // 지금은 JS 런타임. 네이티브 앱에서는 WebRuntime → NativeRuntime, localStorage → 네이티브 저장소로 바꾼다.
 const storage = localStorage;
 const session = new SessionStore(storage);
-const api = new ServerApi(import.meta.env.VITE_API_URL ?? 'http://localhost:8787', session, (code) =>
+const apiUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:8787';
+const api = new ServerApi(apiUrl, session, (code) =>
   go(code === 'NO_SESSION' ? '/welcome' : `/replaced?code=${encodeURIComponent(code)}`, { replace: true }),
 );
 
@@ -41,12 +43,20 @@ const push = new PushService(bridge, api, storage, {
 
 const services: Services = { runtime, api, session, sync, notices, push, storage, appVersion: __APP_VERSION__, platform: detectPlatform() };
 
-runtime.start();
-sync.start();
-void push.ready();
+// 서버와 주고받는 일은 테스트 게이트(관리자 로그인)를 통과한 뒤에 시작한다 (⚠ 임시, ui/GateScreen.tsx)
+let started = false;
+const start = () => {
+  if (started) return;
+  started = true;
+  runtime.start();
+  sync.start();
+  void push.ready();
+};
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App s={services} />
+    <Gate baseUrl={apiUrl} onOpen={start}>
+      <App s={services} />
+    </Gate>
   </StrictMode>,
 );

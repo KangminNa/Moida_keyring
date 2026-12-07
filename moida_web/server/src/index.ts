@@ -18,6 +18,7 @@ import { TokenSigner } from './lib/token';
 import { Mailer } from './mail/mailer';
 import { ConfigStore } from './settings/configs';
 import { AdminGuard, adminGuard, securityLogger } from './admin/guard';
+import { AppGate, gateMiddleware, gateRoutes } from './app-api/gate';
 import { SecretStore } from './settings/secrets';
 
 if (!env.SECRETS_MASTER_KEY) {
@@ -37,6 +38,9 @@ const limiter = new RateLimiter(kv.kv);
 const throttle = new LoginThrottle(kv.kv);
 const guard = new AdminGuard(kv.kv);
 const securityLog = securityLogger(db);
+// ⚠ 임시 테스트 게이트 (출시 전에 지운다)
+const appGate = new AppGate(db, kv.kv);
+const gateOn = env.APP_GATE === 'admin';
 const mailer = new Mailer(db, configs, secrets, env.MAIL_TRANSPORT);
 const setup = new SetupGate(db, kv.kv);
 const push = new PushService(db, configs, secrets);
@@ -58,13 +62,16 @@ const publicApp = createApp({
   cache,
   limiter,
   appApi: appRoutes({ db, configs, mailer, signer, limiter }),
+  gate: gateOn
+    ? { middleware: gateMiddleware(appGate), routes: gateRoutes({ db, gate: appGate, throttle, configs, log: securityLog, enabled: true }) }
+    : { middleware: async (_c, next) => next(), routes: gateRoutes({ db, gate: appGate, throttle, configs, log: securityLog, enabled: false }) },
   authenticate: async (c) => {
     const r = await authenticate(db, signer, c.req.header('authorization'));
     return r.ok ? { ok: true, keyringId: r.principal.keyringId } : r;
   },
 });
 const publicServer = serve({ fetch: publicApp.fetch, port: env.PORT, hostname: env.HOST }, (info) => {
-  console.log(`app API    http://${env.HOST}:${info.port} (mail: ${env.MAIL_TRANSPORT}, trust proxy: ${env.TRUST_PROXY}, kv: ${kv.status().backend})`);
+  console.log(`app API    http://${env.HOST}:${info.port} (mail: ${env.MAIL_TRANSPORT}, trust proxy: ${env.TRUST_PROXY}, kv: ${kv.status().backend}, gate: ${env.APP_GATE})`);
 });
 
 // ---- 관리자 서버: 다른 포트, 기본은 이 컴퓨터(127.0.0.1)에서만 ----

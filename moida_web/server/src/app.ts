@@ -11,7 +11,7 @@ import type { ConfigReader } from './settings/configs';
 import type { SecretName, SecretReader } from './settings/secrets';
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
-const HEADERS = ['Content-Type', 'Authorization'];
+const HEADERS = ['Content-Type', 'Authorization', 'X-Moida-Gate'];   // X-Moida-Gate: 임시 테스트 게이트 (app-api/gate.ts)
 
 /** 요청 본문 크기 제한 — 한도는 관리자 설정(limits.requestBodyMaxKb)을 요청마다 읽는다 */
 function bodyMax(configs: ConfigReader): MiddlewareHandler {
@@ -32,6 +32,8 @@ export interface AppDeps {
   appApi?: Hono<any>;
   /** 앱 로그인 확인 (어댑터 호출 한도용). 없으면(테스트) 확인하지 않는다 */
   authenticate?: (c: Context) => Promise<{ ok: true; keyringId: string } | { ok: false; status: 401 | 403; error: string }>;
+  /** ⚠ 임시 테스트 게이트 (app-api/gate.ts): 관리자 로그인한 폰만 앱 API 사용. 출시 전에 지운다 */
+  gate?: { middleware: MiddlewareHandler; routes: Hono<any> };
 }
 
 /**
@@ -49,9 +51,13 @@ export function createApp(deps: AppDeps) {
 
   app.onError(onError);
   app.use('*', secureHeaders({ xFrameOptions: 'DENY', referrerPolicy: 'no-referrer', crossOriginResourcePolicy: 'cross-origin' }));
-  app.use('*', cors({ origin: deps.corsOrigins, allowHeaders: HEADERS, allowMethods: METHODS }));
+  app.use('*', cors({ origin: deps.corsOrigins, allowHeaders: HEADERS, allowMethods: METHODS, exposeHeaders: ['X-Moida-Gate'] }));
   app.use('*', rateLimit(limiter, 'pub', async () => (await deps.configs.get('limits')).publicRequestsPerMinute));
   app.use('*', bodyMax(deps.configs));
+  if (deps.gate) {
+    app.use('*', deps.gate.middleware);
+    app.route('/gate', deps.gate.routes);
+  }
 
   // 공개 서버에는 캐시 통계 같은 내부 정보를 내보내지 않는다
   app.get('/health', (c) => c.json({ ok: true }));

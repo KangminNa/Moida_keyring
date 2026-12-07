@@ -79,19 +79,24 @@ export async function lockPolicy(configs: ConfigReader): Promise<LockPolicy> {
   return { maxFails: a.maxFails, lockMs: a.lockMinutes * 60_000 };
 }
 
-export async function login(
+/**
+ * 관리자 이메일·비밀번호 확인 (잠금·실패 기록 포함). 관리자 로그인과 앱 테스트 게이트(app-api/gate.ts)가 함께 쓴다.
+ * via: 기록에 남길 입구 (admin = 관리자 화면, gate = 앱 테스트 게이트)
+ */
+export async function checkAdminPassword(
   db: DB,
   throttle: LoginThrottle,
   configs: ConfigReader,
   input: { email: string; password: string; ip: string; userAgent: string },
   log: SecurityLog = async () => {},
-): Promise<LoginResult> {
+  via: 'admin' | 'gate' = 'admin',
+): Promise<{ ok: true; admin: typeof admins.$inferSelect } | { ok: false; status: 401 | 403 | 429; error: string }> {
   const email = input.email.trim().toLowerCase();
   const keys = [`e:${email}`, `ip:${input.ip}`];
   const ua = input.userAgent.slice(0, 200);
   const locked = await throttle.lockedFor(keys);
   if (locked) {
-    await log({ action: 'auth.login_blocked', ip: input.ip, email, detail: { secondsLeft: locked, userAgent: ua } });
+    await log({ action: 'auth.login_blocked', ip: input.ip, email, detail: { via, secondsLeft: locked, userAgent: ua } });
     return { ok: false, status: 429, error: `로그인 시도가 너무 많습니다. ${Math.ceil(locked / 60)}분 후 다시 시도하세요.` };
   }
 
@@ -101,29 +106,42 @@ export async function login(
     const policy = await lockPolicy(configs);
     const lockedNow = await throttle.fail(keys, policy);
     // 없는 계정인지 비밀번호가 틀렸는지는 응답에서는 숨기고 기록에만 남긴다
-    await log({ action: 'auth.login_failed', ip: input.ip, email, adminId: a?.id, detail: { reason: a ? 'bad_password' : 'no_account', userAgent: ua } });
+    await log({ action: 'auth.login_failed', ip: input.ip, email, adminId: a?.id, detail: { via, reason: a ? 'bad_password' : 'no_account', userAgent: ua } });
     if (lockedNow.length) {
       await log({
         action: 'auth.locked',
         ip: input.ip,
         email,
         adminId: a?.id,
-        detail: { by: lockedNow.map((k) => (k.startsWith('ip:') ? 'ip' : 'email')), minutes: policy.lockMs / 60_000, afterFails: policy.maxFails },
+        detail: { via, by: lockedNow.map((k) => (k.startsWith('ip:') ? 'ip' : 'email')), minutes: policy.lockMs / 60_000, afterFails: policy.maxFails },
       });
     }
     return { ok: false, status: 401, error: '이메일 또는 비밀번호가 맞지 않습니다.' };
   }
   if (a.status !== 'active') {
-    await log({ action: 'auth.login_disabled', ip: input.ip, email, adminId: a.id, detail: { userAgent: ua } });
+    await log({ action: 'auth.login_disabled', ip: input.ip, email, adminId: a.id, detail: { via, userAgent: ua } });
     return { ok: false, status: 403, error: '비활성화된 계정입니다.' };
   }
   await throttle.reset(keys);
+  return { ok: true, admin: a };
+}
+
+export async function login(
+  db: DB,
+  throttle: LoginThrottle,
+  configs: ConfigReader,
+  input: { email: string; password: string; ip: string; userAgent: string },
+  log: SecurityLog = async () => {},
+): Promise<LoginResult> {
+  const checked = await checkAdminPassword(db, throttle, configs, input, log, 'admin');
+  if (!checked.ok) return checked;
+  const a = checked.admin;
 
   const token = newToken();
   const expiresAt = new Date(Date.now() + (await configs.get('auth.admin')).sessionHours * 3_600_000);
   await db.insert(adminSessions).values({ adminId: a.id, tokenHash: sha256(token), expiresAt, ip: input.ip, userAgent: input.userAgent });
   await db.update(admins).set({ lastLoginAt: new Date() }).where(eq(admins.id, a.id));
-  await db.insert(adminAuditLogs).values({ adminId: a.id, adminEmail: a.email, action: 'auth.login', ip: input.ip, detail: { userAgent: ua } });
+  await db.insert(adminAuditLogs).values({ adminId: a.id, adminEmail: a.email, action: 'auth.login', ip: input.ip, detail: { userAgent: input.userAgent.slice(0, 200) } });
   return { ok: true, token, expiresAt, admin: { id: a.id, email: a.email, name: a.name, role: a.role as AdminRole } };
 }
 

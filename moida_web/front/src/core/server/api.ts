@@ -4,6 +4,7 @@
 
 import { fail, type AdapterParams, type AdapterResponse } from '@moida/shared';
 import type { SessionStore, Tokens } from './session';
+import { GATE_HEADER, gateToken, onGateRejected } from './gate';
 
 export class ApiError extends Error {
   constructor(
@@ -178,15 +179,24 @@ export class ServerApi {
   private async raw(method: string, path: string, body: unknown, auth: boolean): Promise<Response> {
     const headers: Record<string, string> = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
+    // ⚠ 임시 테스트 게이트 (core/server/gate.ts)
+    const gate = gateToken.get();
+    if (gate) headers[GATE_HEADER] = gate;
     if (auth) {
       const a = this.session.accessToken();
       if (a) headers.Authorization = `Bearer ${a.token}`;
     }
+    let res: Response;
     try {
-      return await fetch(`${this.baseUrl}${path}`, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+      res = await fetch(`${this.baseUrl}${path}`, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
     } catch {
       throw new ApiError(0, 'NETWORK');
     }
+    if (res.status === 401 && res.headers.get(GATE_HEADER) === 'required') {
+      onGateRejected();
+      throw new ApiError(401, 'GATE_REQUIRED');
+    }
+    return res;
   }
 
   /** access token이 없거나 30초 안에 만료되면 갱신 */
