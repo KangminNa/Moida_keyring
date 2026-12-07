@@ -46,6 +46,8 @@ services:
       TRUST_PROXY: "true"            # 모든 요청이 nginx를 거친다
       DATABASE_URL: postgres://moida:${POSTGRES_PASSWORD}@postgres:5432/moida
       REDIS_URL: redis://redis:6379
+      # ⚠ 임시 테스트 게이트: 관리자 계정으로 로그인한 폰만 앱 사용 (기본 켜짐, 출시 때 off 후 코드 삭제)
+      APP_GATE: ${APP_GATE:-admin}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

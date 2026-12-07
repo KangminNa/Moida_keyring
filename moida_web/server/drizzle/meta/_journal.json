@@ -8,6 +8,13 @@
       "when": 1796479005903,
       "tag": "0000_perpetual_deadpool",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796651726932,
+      "tag": "0001_known_blindfold",
+      "breakpoints": true
     }
   ]
 }

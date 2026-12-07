@@ -41,6 +41,8 @@ const schema = z.object({
   REDIS_URL: z.string().default(''),
   /** 비밀값 암호화 키 (32바이트 base64). 생성: openssl rand -base64 32 */
   SECRETS_MASTER_KEY: z.string().default(''),
+  /** ⚠ 임시 테스트 게이트: admin = 관리자 계정으로 로그인한 폰만 앱 API 사용 (app-api/gate.ts). 출시 전에 지운다 */
+  APP_GATE: z.enum(['off', 'admin']).default('off'),
   /** smtp | console (개발: 메일 대신 로그 출력) */
   MAIL_TRANSPORT: z.enum(['smtp', 'console']).default('console'),
   /** 첫 배포 때 DB로 옮길 초기값 (선택) */
