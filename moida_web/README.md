@@ -40,8 +40,8 @@ npm run dev:all        # 위 + 앱 front(:5173)
 
 | | 개발 (`npm run dev`) | 운영 (`npm run prod:up`) |
 |---|---|---|
-| Postgres·Redis | Docker (`server/docker-compose.yml`, 이 PC에서만 5433·6380) | Docker (`docker-compose.prod.yml`, 바깥에 포트 안 엶) |
-| API 서버 | 이 PC에서 Node로 실행, 저장하면 자동 재시작 | Docker 이미지 (`docker/server.Dockerfile`), 시작할 때 마이그레이션 |
+| Postgres·Redis | Docker (`server/docker-compose.yml`, 이 PC에서만 5433·6380) | Docker (`docker-compose.yml`, 바깥에 포트 안 엶) |
+| API 서버 | 이 PC에서 Node로 실행, 저장하면 자동 재시작 | Docker 이미지 (`Dockerfile`의 `server` 단계), 시작할 때 마이그레이션 |
 | 관리자 화면 | Vite 개발 서버 :5174 → 관리자 API :8788 | 빌드 결과를 nginx가 제공 :8081 (이 서버 127.0.0.1에만), `/admin` API도 같은 주소 |
 | 앱 API 입구 | :8787 직접 | nginx :8080 → 서버 (TLS는 그 앞단에서) |
 | 앱 화면 | Vite :5173 (`dev:all`) | Android 앱에 내장 (`build:front`) |
@@ -52,12 +52,12 @@ npm run dev:all        # 위 + 앱 front(:5173)
 cd moida_web
 npm install                       # package-lock.json 갱신 (이미지가 이 lock으로 설치)
 npm run db:generate -w @moida/server   # 스키마를 바꿨다면 마이그레이션 파일을 먼저 만들어 둔다
-cp .env.prod.example .env.prod    # POSTGRES_PASSWORD, SECRETS_MASTER_KEY 채우기
+cp .env.example .env              # 비밀번호·키·포트 채우기 (docker compose가 알아서 읽는다)
 npm run prod:up                   # 빌드 + 실행
 npm run prod:logs                 # 서버 로그. 관리자가 없으면 "설정 코드" 상자가 나온다
 ```
-- 관리자 화면: 그 서버에서 http://127.0.0.1:8081 (원격이면 `ssh -L 8081:127.0.0.1:8081 서버`)
-- 앱 API: http://서버:8080 (실서비스는 HTTPS 앞단을 붙인다)
+- 기존 프록시(80·443)가 도메인별로 넘긴다: 앱 도메인 → `127.0.0.1:PUBLIC_PORT`, 관리자 도메인 → `127.0.0.1:ADMIN_PORT_LOCAL`
+- 프록시는 `X-Forwarded-For`를 넘겨야 한다 (로그인 잠금·IP 차단이 사용자별로 동작)
 - 끄기 `npm run prod:down` (데이터는 볼륨에 남음), 상태 `npm run prod:ps`
 
 ## 규칙

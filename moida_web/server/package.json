@@ -12,6 +12,7 @@
     "db:migrate": "drizzle-kit migrate",
     "admin:create": "tsx scripts/create-admin.ts",
     "admin:reset-password": "tsx scripts/reset-admin-password.ts",
+    "admin:unblock": "tsx scripts/unblock-ip.ts",
     "env:init": "tsx scripts/ensure-env.ts"
   },
   "dependencies": {

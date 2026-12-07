@@ -55,7 +55,11 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
     session.clear();
     onUnauthorized?.();
   }
-  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    const d = data as { error?: string; message?: string };
+    if (res.status === 429 && d.error === 'TOO_MANY_REQUESTS') throw new ApiError(429, '요청이 너무 많습니다. 잠시 후 다시 시도하세요.');
+    throw new ApiError(res.status, d.message ?? d.error ?? `HTTP ${res.status}`);   // BLOCKED는 message에 사유
+  }
   return data as T;
 }
 

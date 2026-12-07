@@ -4,6 +4,13 @@
     {
       "type": "node-terminal",
       "request": "launch",
+      "name": "MOIDA 웹: 서버 + 관리자 + 앱 실행",
+      "command": "npm run dev:all",
+      "cwd": "${workspaceFolder}/moida_web"
+    },
+    {
+      "type": "node-terminal",
+      "request": "launch",
       "name": "ESP32: 빌드 + 플래시 + 콘솔",
       "preLaunchTask": "IDF: Build & Flash",
       "command": "source ~/.espressif/tools/activate_idf_v6.1.1.sh >/dev/null 2>&1 && idf.py -p /dev/cu.usbserial-0001 monitor",
