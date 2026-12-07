@@ -5,7 +5,7 @@
   --text: #1c1d1b;
   --muted: #6b6d67;
   --line: #e1e1dc;
-  --accent: #2f5d8a;
+  --accent: #3a44b4;   /* 로고 파랑 (docs/brand/od-logo.svg) */
   --danger: #b3261e;
   --warn: #a15c00;
   --ok: #2e7d4f;
@@ -16,7 +16,7 @@
   background: var(--bg);
 }
 * { box-sizing: border-box; }
-body { margin: 0; }
+body { margin: 0; accent-color: var(--accent); }   /* 체크박스·라디오도 강조색 */
 h1 { font-size: 20px; margin: 0; }
 h2 { font-size: 16px; margin: 28px 0 10px; }
 h3 { font-size: 14px; margin: 0 0 10px; }
@@ -93,7 +93,7 @@ td code.small { word-break: break-all; }
 .b-active, .b-answered, .b-sent { background: #e3f1e8; color: var(--ok); }
 .b-suspended, .b-failed, .b-disabled { background: #f9e3e1; color: var(--danger); }
 .b-open { background: #fdf0db; color: var(--warn); }
-.b-in_progress { background: #e4edf7; color: var(--accent); }
+.b-in_progress { background: #eef0fb; color: var(--accent); }
 
 /* 대시보드 */
 .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }

@@ -4,7 +4,7 @@
   --text: #1b1c1a;
   --muted: #6e706b;
   --line: #e2e2dc;
-  --accent: #2f6b4f;
+  --accent: #3a44b4;   /* 로고 파랑 (docs/brand/od-logo.svg) */
   --accent-text: #ffffff;
   --danger: #b3261e;
   --ok: #2e7d4f;
@@ -26,8 +26,8 @@
     --text: #ecece6;
     --muted: #9a9c95;
     --line: #2d302b;
-    --accent: #7cc49b;
-    --accent-text: #0f1a13;
+    --accent: #9ea6f7;   /* 어두운 화면용 로고 파랑 */
+    --accent-text: #10133a;
     --danger: #f2827a;
     --ok: #7cc49b;
     --warn: #e6b65c;
@@ -35,7 +35,7 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; }
+body { margin: 0; accent-color: var(--accent); }   /* 체크박스·라디오도 강조색 */
 button { font: inherit; color: inherit; }
 h1, h2 { margin: 0; }
 h1 { font-size: 20px; letter-spacing: -0.01em; }
