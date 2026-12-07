@@ -9,8 +9,9 @@ import { noticeReads, notices } from '../db/schema';
 import { audit, requireRole, type AdminEnv } from '../admin/auth';
 import type { AppEnv } from '../app-api/session';
 import type { MiddlewareHandler } from 'hono';
-import { parseBody } from '../http/validate';
+import { parseBody } from '../http/respond';
 import type { PushService } from '../push/service';
+import { apiError } from '../http/respond';
 
 export type NoticeTarget = { type: 'all' } | { type: 'keyrings'; ids: string[] };
 
@@ -118,7 +119,7 @@ export function noticeAdminRoutes(db: DB, push: PushService) {
   r.post('/:id/push', OPS, async (c) => {
     const id = Number(c.req.param('id'));
     const res = await push.sendNotice(id, true);
-    if (!res) return c.json({ error: '푸시로 보내도록 설정된 알림이 아닙니다 (고치기 > 푸시로도 보내기).' }, 400);
+    if (!res) return apiError(c, 400, '푸시로 보내도록 설정된 알림이 아닙니다 (고치기 > 푸시로도 보내기).');
     await audit(db, c, 'notice.push', { type: 'notice', id }, { sent: res.sent, total: res.total, error: res.error });
     return c.json(res);
   });

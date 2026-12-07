@@ -19,6 +19,8 @@ import {
 import { resetKeyring } from '../domain/keyring';
 import type { Kv } from '../infra/kv';
 import type { ConfigReader, ConfigValue } from '../settings/configs';
+import { kstNow } from '../lib/time';
+import { DAY_MS } from '../lib/time';
 
 export interface CleanupResult {
   at: string;
@@ -28,8 +30,7 @@ export interface CleanupResult {
   error?: string;
 }
 
-const DAY = 86_400_000;
-const ago = (days: number) => new Date(Date.now() - days * DAY);
+const ago = (days: number) => new Date(Date.now() - days * DAY_MS);
 const KEYRING_BATCH = 500;
 
 /** 실제 정리. 지운(비운) 개수를 항목별로 돌려준다 */
@@ -129,7 +130,7 @@ export async function runCleanupOnce(db: DB, configs: ConfigReader, kv: Kv, trig
   } finally {
     await kv.del(LOCK_KEY);
   }
-  await kv.set(LAST_KEY, JSON.stringify(result), { pxMs: 90 * DAY });
+  await kv.set(LAST_KEY, JSON.stringify(result), { pxMs: 90 * DAY_MS });
   console.log(`[cleanup] ${trigger} ${result.error ? `실패: ${result.error}` : JSON.stringify(result.counts)}`);
   return result;
 }
@@ -138,8 +139,6 @@ export async function lastCleanup(kv: Kv): Promise<CleanupResult | null> {
   const raw = await kv.get(LAST_KEY);
   return raw ? (JSON.parse(raw) as CleanupResult) : null;
 }
-
-const kstNow = () => new Date(Date.now() + 9 * 3_600_000);
 
 /** 10분마다 확인: 설정한 시각(한국 시간)이고 오늘 아직 안 돌았으면 실행 */
 export function startCleanupScheduler(db: DB, configs: ConfigReader, kv: Kv): () => void {
@@ -151,7 +150,7 @@ export function startCleanupScheduler(db: DB, configs: ConfigReader, kv: Kv): ()
     const today = now.toISOString().slice(0, 10);
     if ((await kv.get(DAY_KEY)) === today) return;
     const res = await runCleanupOnce(db, configs, kv, 'schedule');
-    if (res) await kv.set(DAY_KEY, today, { pxMs: 3 * DAY });
+    if (res) await kv.set(DAY_KEY, today, { pxMs: 3 * DAY_MS });
   };
   const timer = setInterval(() => void tick().catch((e) => console.error('[cleanup] scheduler', e instanceof Error ? e.message : e)), 10 * 60_000);
   timer.unref();

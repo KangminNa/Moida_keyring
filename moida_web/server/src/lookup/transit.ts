@@ -9,56 +9,23 @@
 // 지하철 방면은 "지금 다니는 열차"에서만 알 수 있어서, 한 번 본 방면은 30일 동안 기억해 밤에도 보여 준다.
 
 import { Hono, type Context } from 'hono';
-import { XMLParser } from 'fast-xml-parser';
+import { subwayLineLabel, stripStation, type BusStop, type SubwayLine } from '@moida/shared';
 import type { Kv } from '../infra/kv';
-import type { RateLimiter } from '../http/security';
+import { rateLimit, type RateLimiter } from '../http/security';
+import { apiError } from '../http/respond';
 import type { SecretReader } from '../settings/secrets';
+import type { ConfigReader } from '../settings/configs';
 import { normalizeServiceKey } from '../adapters/types';
-import { LINE_ID } from '../adapters/seoulSubway';
+import { LINE_ID, LINE_NAME } from '../adapters/seoulSubway';
+import { SEOUL_BUS_BASE, SEOUL_SUBWAY_BASE, UPSTREAM_TIMEOUT_MS, parseBusEnvelope, parseSubwayEnvelope } from '../adapters/seoulApi';
+import { DAY_MS, MINUTE_MS } from '../lib/time';
+import type { AppAuthenticate } from '../app';
 
-const BUS_BASE = 'http://ws.bus.go.kr/api/rest/stationinfo';
-const SUBWAY_BASE = 'http://swopenapi.seoul.go.kr/api/subway';
-const DAY_MS = 24 * 60 * 60 * 1000;
+export type { BusStop, SubwayLine };
+
 const MAX_STOPS = 8;
 
-export interface BusStop {
-  arsId: string;
-  name: string;
-  /** 이 정류장 다음 정류장 (같은 이름 정류장이 길 양쪽에 있을 때 방향 구분) */
-  nextStop: string;
-  routes: { route: string; direction: string }[];
-}
-
-export interface SubwayLine {
-  /** 카탈로그 값 ('2', '수인분당' …) */
-  line: string;
-  label: string;
-  /** 방면 이름 ('구의' …)과 설명 ('외선 · 성수행') */
-  directions: { dir: string; label: string }[];
-}
-
-const xml = new XMLParser({ parseTagValue: false, ignoreAttributes: true, trimValues: true });
-const asArray = <T>(v: T | T[] | undefined): T[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
-
-type Result<T> = { ok: true; value: T } | { ok: false; status: 400 | 404 | 502 | 503; error: string };
-
-function busXml(text: string): Result<Record<string, string>[]> {
-  let doc: {
-    ServiceResult?: { msgHeader?: { headerCd?: string; headerMsg?: string }; msgBody?: { itemList?: Record<string, string> | Record<string, string>[] } };
-    OpenAPI_ServiceResponse?: { cmmMsgHeader?: { returnReasonCode?: string; returnAuthMsg?: string } };
-  };
-  try {
-    doc = xml.parse(text);
-  } catch {
-    return { ok: false, status: 502, error: 'UPSTREAM_BAD_RESPONSE' };
-  }
-  const gw = doc.OpenAPI_ServiceResponse?.cmmMsgHeader;
-  if (gw) return { ok: false, status: 502, error: `AUTH_${gw.returnReasonCode ?? 'ERROR'}:${gw.returnAuthMsg ?? ''}`.slice(0, 120) };
-  const code = String(doc.ServiceResult?.msgHeader?.headerCd ?? '');
-  if (code === '4') return { ok: true, value: [] };
-  if (code !== '0') return { ok: false, status: 502, error: `UPSTREAM_${code || 'ERROR'}:${doc.ServiceResult?.msgHeader?.headerMsg ?? ''}`.slice(0, 120) };
-  return { ok: true, value: asArray(doc.ServiceResult?.msgBody?.itemList) };
-}
+type Result<T> = { ok: true; value: T } | { ok: false; status: 404 | 502 | 503; error: string };
 
 /** getStationByUid 결과 → 정류장 (테스트용으로 분리) */
 export function stopFromItems(arsId: string, items: Record<string, string>[]): BusStop | null {
@@ -77,12 +44,12 @@ export function stopFromItems(arsId: string, items: Record<string, string>[]): B
   return { arsId, name: String(items[0].stNm ?? '').trim(), nextStop, routes };
 }
 
-const LINE_NAME: Record<string, string> = Object.fromEntries(Object.entries(LINE_ID).map(([k, v]) => [v, k]));
-export const lineLabel = (line: string) => (/^\d+$/.test(line) ? `${line}호선` : line.endsWith('선') ? line : `${line}선`);
-
 /** realtimeStationArrival 결과 → 호선별 방면 (테스트용으로 분리). known: 전에 본 방면 */
+/** 실시간 도착 한 건에서 쓰는 값 */
+export type SubwayArrival = { subwayId?: string; updnLine?: string; trainLineNm?: string };
+
 export function linesFromArrivals(
-  list: { subwayId?: string; updnLine?: string; trainLineNm?: string }[],
+  list: SubwayArrival[],
   known: Record<string, { dir: string; label: string }[]> = {},
 ): SubwayLine[] {
   const byLine = new Map<string, Map<string, string>>();
@@ -100,30 +67,32 @@ export function linesFromArrivals(
   const order = Object.keys(LINE_ID);
   return [...byLine.entries()]
     .sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
-    .map(([line, dirs]) => ({ line, label: lineLabel(line), directions: [...dirs.entries()].map(([dir, label]) => ({ dir, label })) }));
+    .map(([line, dirs]) => ({ line, label: subwayLineLabel(line), directions: [...dirs.entries()].map(([dir, label]) => ({ dir, label })) }));
 }
-
-const stripStation = (s: string) => s.trim().replace(/역$/, '');
 
 export interface LookupDeps {
   kv: Kv;
   secrets: SecretReader;
+  configs: ConfigReader;
   limiter: RateLimiter;
   /** 앱 로그인 확인. 키링 등록한 폰만 검색할 수 있다 (외부 API 한도 보호) */
-  authenticate: (c: Context) => Promise<{ ok: true; keyringId: string } | { ok: false; status: 401 | 403; error: string }>;
+  authenticate: AppAuthenticate;
 }
 
+type LookupEnv = { Variables: { keyringId: string } };
+
 export function lookupRoutes(deps: LookupDeps) {
-  const { kv, secrets, limiter, authenticate } = deps;
-  const r = new Hono();
+  const { kv, secrets, configs, limiter, authenticate } = deps;
+  const r = new Hono<LookupEnv>();
 
   r.use('*', async (c, next) => {
     const who = await authenticate(c);
-    if (!who.ok) return c.json({ error: who.error }, who.status);
-    const q = await limiter.take(`lookup:${who.keyringId}`, 30, 60_000);   // 1분 30회
-    if (!q.ok) return c.json({ error: 'TOO_MANY_REQUESTS', retryAfter: q.retryAfter }, 429);
+    // NO_TOKEN도 TOKEN_INVALID로: 앱이 토큰을 갱신해 다시 시도한다
+    if (!who.ok) return apiError(c, who.status, undefined, who.error === 'NO_TOKEN' ? 'TOKEN_INVALID' : who.error);
+    c.set('keyringId', who.keyringId);
     await next();
   });
+  r.use('*', rateLimit(limiter, 'lookup', async () => (await configs.get('limits')).lookupPerMinute, (c) => c.get('keyringId')));
 
   /** 캐시 → 없으면 불러와 저장 (실패는 저장하지 않는다) */
   async function cached<T>(key: string, ttlMs: number, load: () => Promise<Result<T>>): Promise<Result<T>> {
@@ -143,9 +112,10 @@ export function lookupRoutes(deps: LookupDeps) {
     const key = await busKey();
     if (!key) return { ok: false, status: 503, error: 'MISSING_KEY:DATA_GO_KR_KEY' };
     try {
-      const res = await fetch(`${BUS_BASE}/${path}?${new URLSearchParams({ serviceKey: key, ...params })}`, { signal: AbortSignal.timeout(5000) });
+      const res = await fetch(`${SEOUL_BUS_BASE}/${path}?${new URLSearchParams({ serviceKey: key, ...params })}`, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
       if (!res.ok) return { ok: false, status: 502, error: `UPSTREAM_HTTP_${res.status}` };
-      return busXml(await res.text());
+      const env = parseBusEnvelope<Record<string, string>>(await res.text());
+      return env.ok ? { ok: true, value: env.items } : { ok: false, status: 502, error: env.error };
     } catch {
       return { ok: false, status: 502, error: 'UPSTREAM_TIMEOUT' };
     }
@@ -157,11 +127,11 @@ export function lookupRoutes(deps: LookupDeps) {
       return items.ok ? { ok: true, value: stopFromItems(arsId, items.value) } : items;
     });
 
-  const send = <T>(c: Context, res: Result<T>, wrap: (v: T) => unknown) => (res.ok ? c.json(wrap(res.value)) : c.json({ error: res.error }, res.status));
+  const send = <T>(c: Context, res: Result<T>, wrap: (v: T) => unknown) => (res.ok ? c.json(wrap(res.value)) : apiError(c, res.status, undefined, res.error));
 
   r.get('/bus/stops', async (c) => {
     const q = (c.req.query('q') ?? '').trim();
-    if (q.length < 2) return c.json({ error: '두 글자 이상 입력하세요.' }, 400);
+    if (q.length < 2) return apiError(c, 400, '두 글자 이상 입력하세요.');
     // 5자리 번호면 그 정류장 하나
     if (/^\d{5}$/.test(q)) {
       const one = await stop(q);
@@ -184,33 +154,31 @@ export function lookupRoutes(deps: LookupDeps) {
 
   r.get('/bus/stops/:arsId', async (c) => {
     const arsId = c.req.param('arsId');
-    if (!/^\d{5}$/.test(arsId)) return c.json({ error: '정류소 번호는 5자리 숫자입니다.' }, 400);
+    if (!/^\d{5}$/.test(arsId)) return apiError(c, 400, '정류소 번호는 5자리 숫자입니다.');
     const one = await stop(arsId);
-    if (one.ok && !one.value) return c.json({ error: 'STOP_NOT_FOUND' }, 404);
+    if (one.ok && !one.value) return apiError(c, 404, undefined, 'STOP_NOT_FOUND');
     return send(c, one, (s) => s);
   });
 
   r.get('/subway/stations', async (c) => {
     const name = stripStation(c.req.query('q') ?? '');
-    if (!name) return c.json({ error: '역 이름을 입력하세요.' }, 400);
+    if (!name) return apiError(c, 400, '역 이름을 입력하세요.');
     const key = (await secrets.get('SEOUL_OPEN_DATA_KEY')).trim();
-    if (!key) return c.json({ error: 'MISSING_KEY:SEOUL_OPEN_DATA_KEY' }, 503);
+    if (!key) return apiError(c, 503, undefined, 'MISSING_KEY:SEOUL_OPEN_DATA_KEY');
 
     const knownKey = `lookup:subway:dirs:${name}`;
     const known = JSON.parse((await kv.get(knownKey)) ?? '{}') as Record<string, { dir: string; label: string }[]>;
-    const live = await cached<{ station: string; list: { subwayId?: string; updnLine?: string; trainLineNm?: string }[] } | null>(
+    const live = await cached<{ station: string; list: SubwayArrival[] } | null>(
       `lookup:subway:live:${name}`,
-      10 * 60_000,
+      10 * MINUTE_MS,
       async () => {
         try {
-          const res = await fetch(`${SUBWAY_BASE}/${encodeURIComponent(key)}/json/realtimeStationArrival/0/60/${encodeURIComponent(name)}`, { signal: AbortSignal.timeout(5000) });
+          const res = await fetch(`${SEOUL_SUBWAY_BASE}/${encodeURIComponent(key)}/json/realtimeStationArrival/0/60/${encodeURIComponent(name)}`, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
           if (!res.ok) return { ok: false, status: 502, error: `UPSTREAM_HTTP_${res.status}` };
-          const j = (await res.json()) as { errorMessage?: { code?: string; message?: string }; code?: string; message?: string; realtimeArrivalList?: { statnNm?: string; subwayId?: string; updnLine?: string; trainLineNm?: string }[] };
-          const code = j.errorMessage?.code ?? j.code ?? '';
-          if (code === 'INFO-200') return { ok: true, value: null };   // 그런 역이 없거나, 지금 다니는 열차가 없음(심야)
-          if (code && code !== 'INFO-000') return { ok: false, status: 502, error: `UPSTREAM_${code}:${j.errorMessage?.message ?? j.message ?? ''}`.slice(0, 120) };
-          const list = j.realtimeArrivalList ?? [];
-          return { ok: true, value: list.length ? { station: String(list[0].statnNm ?? name), list } : null };
+          // 결과 없음 = 그런 역이 없거나, 지금 다니는 열차가 없음(심야)
+          const env = parseSubwayEnvelope<SubwayArrival & { statnNm?: string }>(await res.json().catch(() => null));
+          if (!env.ok) return { ok: false, status: 502, error: env.error };
+          return { ok: true, value: env.empty ? null : { station: String(env.items[0].statnNm ?? name), list: env.items } };
         } catch {
           return { ok: false, status: 502, error: 'UPSTREAM_TIMEOUT' };
         }
@@ -218,7 +186,7 @@ export function lookupRoutes(deps: LookupDeps) {
     );
     if (!live.ok) return send(c, live, () => null);
     if (!live.value && !Object.keys(known).length) {
-      return c.json({ error: 'STATION_NOT_FOUND', message: '역을 찾지 못했어요. 역 이름을 확인하거나, 열차 운행 시간이 아니면 직접 입력하세요.' }, 404);
+      return apiError(c, 404, '역을 찾지 못했어요. 역 이름을 확인하거나, 열차 운행 시간이 아니면 직접 입력하세요.', 'STATION_NOT_FOUND');
     }
     const lines = linesFromArrivals(live.value?.list ?? [], known);
     // 본 방면은 기억해 둔다 (열차가 없는 밤에도 고를 수 있게)

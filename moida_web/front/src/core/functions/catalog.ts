@@ -1,4 +1,5 @@
 import type { FunctionDefinition } from './types';
+import { SUBWAY_LINES, subwayLineLabel } from '@moida/shared';
 
 // 기본 제공 기능 (Level 1) + 커스텀 (Level 2).
 // 지금은 앱에 들어 있지만, 나중에는 서버에서 받아 오는 목록이 된다 (기능 스토어).
@@ -16,11 +17,8 @@ const CITIES = [
   ['제주', '33.4996,126.5312'],
 ].map(([name, coords]) => ({ value: `${name}|${coords}`, label: name }));
 
-/** 서버 어댑터(seoulSubway LINE_ID)와 같은 값 */
-const SUBWAY_LINES = [
-  '1', '2', '3', '4', '5', '6', '7', '8', '9',
-  '경의중앙', '수인분당', '신분당', '공항철도', '경춘', '우이신설', '서해', '경강', 'GTX-A',
-].map((n) => ({ value: n, label: /^\d+$/.test(n) ? `${n}호선` : n.endsWith('선') ? n : `${n}선` }));
+/** 호선 목록은 서버와 함께 쓴다 (@moida/shared transit.ts) */
+const SUBWAY_LINE_OPTIONS = SUBWAY_LINES.map((l) => ({ value: l.value, label: subwayLineLabel(l.value) }));
 
 export const CATALOG: FunctionDefinition[] = [
   {
@@ -81,7 +79,7 @@ export const CATALOG: FunctionDefinition[] = [
     category: 'transport',
     picker: 'subway',
     settings: [
-      { key: 'line', label: '호선', type: 'select', required: true, default: '2', options: SUBWAY_LINES },
+      { key: 'line', label: '호선', type: 'select', required: true, default: '2', options: SUBWAY_LINE_OPTIONS },
       { key: 'station', label: '역', type: 'text', required: true, placeholder: '강변' },
       { key: 'dir', label: '방면', type: 'text', required: true, placeholder: '잠실', help: '다음 역 또는 종착역 이름 (예: 2호선 강변 → 잠실 / 성수)' },
     ],

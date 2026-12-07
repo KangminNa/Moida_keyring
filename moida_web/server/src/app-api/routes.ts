@@ -8,7 +8,7 @@
 // 숫자 기준(유효 시간, 한도, 글자 수 등)은 모두 관리자 콘솔 설정값을 읽는다.
 
 import { randomInt } from 'node:crypto';
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import { and, count, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { DB } from '../db/client';
@@ -20,9 +20,11 @@ import type { TokenSigner } from '../lib/token';
 import type { Mailer } from '../mail/mailer';
 import { renderMail } from '../mail/templates';
 import type { ConfigStore } from '../settings/configs';
-import { maskEmail } from '../admin/routes';
+import { maskEmail } from '../lib/mask';
 import { appAuth, openSession, refreshSession, type AppEnv } from './session';
 import { noticeAppRoutes } from '../notices/notices';
+import { parseBody } from '../http/respond';
+import { DAY_MS } from '../lib/time';
 
 export interface AppApiDeps {
   db: DB;
@@ -32,14 +34,7 @@ export interface AppApiDeps {
   limiter: RateLimiter;
 }
 
-const DAY = 86_400_000;
 
-async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T> | Response> {
-  const raw = await c.req.json().catch(() => undefined);
-  const r = schema.safeParse(raw);
-  if (r.success) return r.data;
-  return c.json({ error: 'BAD_REQUEST', detail: r.error.issues.map((i) => `${i.path.join('.') || '(본문)'}: ${i.message}`).join(', ') }, 400);
-}
 
 /** 이메일 인증 코드 해시: 키링 id를 섞어 다른 키링의 코드와 구분 */
 const codeHash = (keyringId: string, code: string) => sha256(`${keyringId}:${code}`);
@@ -58,7 +53,7 @@ export function appRoutes(deps: AppApiDeps) {
 
   r.post('/keyrings/claim', claimLimit, async (c) => {
     const limits = await configs.get('limits');
-    const b = await body(
+    const b = await parseBody(
       c,
       z.object({
         serial: z.string().trim().min(4).max(64).regex(/^[A-Za-z0-9-]+$/),
@@ -166,7 +161,7 @@ export function appRoutes(deps: AppApiDeps) {
   });
 
   r.post('/auth/refresh', async (c) => {
-    const b = await body(c, z.object({ refreshToken: z.string().min(10) }));
+    const b = await parseBody(c, z.object({ refreshToken: z.string().min(10) }));
     if (b instanceof Response) return b;
     const res = await refreshSession(db, signer, configs, b.refreshToken);
     if (!res.ok) return c.json({ error: res.error }, res.status);
@@ -199,7 +194,7 @@ export function appRoutes(deps: AppApiDeps) {
 
   r.patch('/keyrings/me', auth, async (c) => {
     const limits = await configs.get('limits');
-    const b = await body(c, z.object({ name: z.string().trim().min(1).max(limits.keyringNameMaxLength).optional(), marketingOptIn: z.boolean().optional() }));
+    const b = await parseBody(c, z.object({ name: z.string().trim().min(1).max(limits.keyringNameMaxLength).optional(), marketingOptIn: z.boolean().optional() }));
     if (b instanceof Response) return b;
     const id = c.var.app.keyringId;
     if (b.name !== undefined) await db.update(keyrings).set({ name: b.name }).where(eq(keyrings.id, id));
@@ -221,7 +216,7 @@ export function appRoutes(deps: AppApiDeps) {
   // ---------------------------------------------------------------- 이메일 인증
 
   r.put('/keyrings/me/email', auth, async (c) => {
-    const b = await body(c, z.object({ email: z.string().trim().toLowerCase().email().max(254) }));
+    const b = await parseBody(c, z.object({ email: z.string().trim().toLowerCase().email().max(254) }));
     if (b instanceof Response) return b;
     const id = c.var.app.keyringId;
     const rule = await configs.get('auth.emailCode');
@@ -234,7 +229,7 @@ export function appRoutes(deps: AppApiDeps) {
     const [{ n: today }] = await db
       .select({ n: count() })
       .from(emailCodes)
-      .where(and(eq(emailCodes.keyringId, id), gte(emailCodes.createdAt, new Date(Date.now() - DAY))));
+      .where(and(eq(emailCodes.keyringId, id), gte(emailCodes.createdAt, new Date(Date.now() - DAY_MS))));
     if (today >= rule.dailyLimit) return c.json({ error: 'DAILY_LIMIT' }, 429);
 
     const code = String(randomInt(0, 10 ** rule.length)).padStart(rule.length, '0');
@@ -250,7 +245,7 @@ export function appRoutes(deps: AppApiDeps) {
   });
 
   r.post('/keyrings/me/email/verify', auth, async (c) => {
-    const b = await body(c, z.object({ code: z.string().trim().regex(/^\d+$/) }));
+    const b = await parseBody(c, z.object({ code: z.string().trim().regex(/^\d+$/) }));
     if (b instanceof Response) return b;
     const id = c.var.app.keyringId;
     const rule = await configs.get('auth.emailCode');
@@ -287,7 +282,7 @@ export function appRoutes(deps: AppApiDeps) {
   /** 전체 교체: 앱이 가진 목록이 기준 (기기가 원본, 서버는 사본 — docs/SERVER_ERD.md §5) */
   r.put('/keyrings/me/functions', auth, async (c) => {
     const limits = await configs.get('limits');
-    const b = await body(
+    const b = await parseBody(
       c,
       z.object({
         items: z
@@ -337,7 +332,7 @@ export function appRoutes(deps: AppApiDeps) {
 
   r.post('/inquiries', auth, async (c) => {
     const rule = await configs.get('inquiry');
-    const b = await body(
+    const b = await parseBody(
       c,
       z.object({
         category: z.string(),
@@ -358,7 +353,7 @@ export function appRoutes(deps: AppApiDeps) {
     const [{ n: today }] = await db
       .select({ n: count() })
       .from(inquiries)
-      .where(and(eq(inquiries.keyringId, keyringId), gte(inquiries.createdAt, new Date(Date.now() - DAY))));
+      .where(and(eq(inquiries.keyringId, keyringId), gte(inquiries.createdAt, new Date(Date.now() - DAY_MS))));
     if (today >= rule.dailyLimitPerKeyring) return c.json({ error: 'DAILY_LIMIT' }, 429);
 
     const [ph] = await db.select().from(phones).where(eq(phones.id, phoneId)).limit(1);
@@ -402,7 +397,7 @@ export function appRoutes(deps: AppApiDeps) {
   // ---------------------------------------------------------------- 푸시 토큰
   /** 앱이 FCM 토큰을 받거나 바뀌면 등록. 알림 권한을 끄면 token: null */
   r.put('/phones/me/push', auth, async (c) => {
-    const b = await body(c, z.object({ token: z.string().min(20).max(4096).nullable(), platform: z.enum(['android', 'ios']) }));
+    const b = await parseBody(c, z.object({ token: z.string().min(20).max(4096).nullable(), platform: z.enum(['android', 'ios']) }));
     if (b instanceof Response) return b;
     const { phoneId } = c.var.app;
     // 같은 토큰이 다른 폰 행에 남아 있으면(앱 재설치 등) 거기서 지워 중복 발송을 막는다

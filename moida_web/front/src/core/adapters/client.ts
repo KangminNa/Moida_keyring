@@ -3,7 +3,7 @@ import { localAdapters } from './local';
 
 /**
  * 어댑터 서버가 생기기 전까지 쓰는 로컬 어댑터.
- * 서버 어댑터와 같은 이름·같은 응답 형식을 쓰므로, 서버가 준비되면 HttpAdapterClient로 바꾸기만 하면 된다.
+ * 서버 어댑터와 같은 이름·같은 응답 형식을 쓰므로, 서버가 준비된 어댑터는 RoutingAdapterClient가 서버로 보낸다.
  */
 export class LocalAdapterClient implements AdapterClient {
   async call(adapter: string, params: AdapterParams): Promise<AdapterResponse> {
@@ -43,18 +43,3 @@ export class RoutingAdapterClient implements AdapterClient {
   }
 }
 
-/** 어댑터 서버 호출: GET {baseUrl}/adapters/{name}?params */
-export class HttpAdapterClient implements AdapterClient {
-  constructor(private readonly baseUrl: string, private readonly token?: string) {}
-
-  async call(adapter: string, params: AdapterParams): Promise<AdapterResponse> {
-    const url = `${this.baseUrl}/adapters/${encodeURIComponent(adapter)}?${new URLSearchParams(params)}`;
-    try {
-      const res = await fetch(url, { headers: this.token ? { Authorization: `Bearer ${this.token}` } : {} });
-      if (!res.ok) return fail(`HTTP_${res.status}`);
-      return (await res.json()) as AdapterResponse;
-    } catch {
-      return fail('NETWORK');
-    }
-  }
-}

@@ -247,3 +247,6 @@ details.card summary { cursor: pointer; font-weight: 600; }
 }
 .picked > div { display: flex; flex-direction: column; min-width: 0; }
 .route-chips button { min-width: 64px; }
+
+/* 점 없는 목록 */
+.plain { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }

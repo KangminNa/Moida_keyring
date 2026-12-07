@@ -1,0 +1,84 @@
+# 코드 규칙 (moida_web)
+
+새 코드를 쓰거나 고칠 때 지키는 규칙. "이미 있는 것을 쓴다"가 기본이다 — 아래 표에 있는 일은 새로 만들지 말고 그 함수를 쓴다.
+
+## 1. 어디에 무엇을 두나
+
+| 위치 | 두는 것 |
+| --- | --- |
+| `shared/src` | 앱(front)과 서버가 **같은 값**을 써야 하는 것: 어댑터 응답 형식, 지하철 호선(`transit.ts`), 헤더 이름(`gate.ts`), API 응답 타입 |
+| `server/src/lib` | 프레임워크와 무관한 작은 도구: `crypto`, `time`, `mask` |
+| `server/src/http` | Hono 공통: `respond.ts`(오류 응답·본문 검사), `security.ts`(IP·User-Agent·요청 제한) |
+| `server/src/adapters` | 외부 API 하나당 파일 하나. 서울 API 공통 처리는 `seoulApi.ts` |
+| `server/src/admin`, `app-api`, `lookup` | 입구(라우터)별 폴더 |
+| `server/src/domain` | 여러 입구가 함께 쓰는 업무 규칙 (예: `revokeKeyringSessions`) |
+| `front/src/core` | 화면과 무관한 로직 (테스트 대상) |
+| `front/src/ui` | React 화면 |
+
+같은 상수·타입이 두 곳에 생기면 `shared`로 옮긴다. 주석에 "서버의 X와 같은 값"이라고 적어야 한다면 이미 옮길 때다.
+
+## 2. 서버
+
+### 오류 응답
+- 형식은 하나: `{ error: 'CODE', message?: '한국어 문장' }`.
+- 항상 `apiError(c, status, message?, code?)` (`http/respond.ts`)로 보낸다. `c.json({ error }, 4xx)`를 직접 쓰지 않는다.
+- `error`는 앱이 분기하는 **코드**(대문자·밑줄). 뒤에 `:설명`을 붙일 수 있다 (`MISSING_KEY:DATA_GO_KR_KEY`).
+- `message`는 사람이 읽는 문장. 앱은 `message`가 있으면 그대로 보여 준다.
+
+### 요청 본문
+- `parseBody(c, zodSchema)`로 검사한다. 실패하면 400 `BAD_REQUEST`와 어느 칸이 틀렸는지 알려 주는 `message`가 나간다.
+
+### 기록
+- 감사·보안 로그는 `writeAudit` (`admin/audit.ts`) 하나로 쓴다.
+  - 관리자 요청 안에서는 `audit(db, c, action, target, detail)`.
+  - 로그인 실패·차단 같은 보안 사건은 `securityLogger`.
+- action 이름은 `영역.동작` (`auth.login_failed`, `security.ip_blocked`, `gate.login`).
+- IP는 `clientIp(c)`, User-Agent는 `userAgent(c)`로 얻는다. 헤더를 직접 읽지 않는다.
+
+### 시간
+- `MINUTE_MS`, `HOUR_MS`, `DAY_MS`, `kstDay()`, `kstHour()` 등은 `lib/time.ts`에서 가져온다. `60_000`, `86_400_000` 같은 숫자를 새로 쓰지 않는다.
+
+### 외부 API
+- 서울 버스·지하철은 `seoulApi.ts`의 다음 것들을 쓴다.
+  - 주소: `SEOUL_BUS_BASE`, `SEOUL_SUBWAY_BASE`
+  - 시간 제한: `UPSTREAM_TIMEOUT_MS`
+  - 응답 해석: `parseBusEnvelope`, `parseSubwayEnvelope`
+- 외부 오류 코드는 `UPSTREAM_HTTP_<status>`, `UPSTREAM_TIMEOUT`, `MISSING_KEY:<이름>`으로 통일한다.
+
+### 요청 제한
+- `rateLimit(limiter, bucket, perMinute, keyOf?)`를 쓴다. 한도 숫자는 코드에 넣지 말고 관리자 설정(`settings/configs.ts`)에 둔다.
+
+### 세션 끊기
+- 키링 세션은 `revokeKeyringSessions`, 관리자 세션은 `revokeAdminSessions`로 끊는다. `update(...).set({ revokedAt })`를 직접 쓰지 않는다.
+
+### DB 변경
+- `schema.ts`를 고치면 `npm run db:generate`로 마이그레이션을 만든다.
+- 만들어진 `drizzle/*.sql`, `meta/*`를 **함께 커밋**한다. 빠지면 운영 DB에 표·열이 생기지 않는다 (2026-12 사고).
+
+## 3. 앱 (front)
+
+- 오류 문구는 `errorMessage(e)` (`core/server/errors.ts`) 하나로 만든다. 순서는 다음과 같다.
+  1. 상황별 문구
+  2. 서버 `message`
+  3. 코드별 문구(`MESSAGES`)
+- 오류 코드는 `isCode(e, 'CODE')`로 확인한다. 코드 뒤에 `:설명`이 붙어 있어도 앞부분만 비교한다.
+- 새 오류 코드가 생기면 `MESSAGES`에 문구를 넣는다.
+- 서버 응답 타입은 `@moida/shared`에서 가져온다. 앱 안에 같은 interface를 다시 선언하지 않는다.
+
+## 4. 관리자 화면 (admin)
+
+- 상태 표시는 `<Badge value={원래 값} />`로 한다. 한국어 이름은 `lib.tsx`의 `LABEL`에 둔다. 번역한 값을 넘기지 않는다.
+- 데이터 읽기는 `useLoad`, 버튼 동작은 `useAction`을 쓴다.
+
+## 5. 임시 코드
+
+- 출시 전에 지울 코드는 파일 첫 줄에 `// ⚠ 임시: <무엇> — <언제 지우나>`를 쓰고, 지우는 방법을 적는다.
+- `grep -rn "⚠ 임시"`로 모두 찾을 수 있어야 한다. 지금 있는 임시 코드: 앱 테스트 게이트 (`server/src/app-api/gate.ts`, `front/src/core/server/gate.ts`, `front/src/ui/GateScreen.tsx`).
+
+## 6. 이름·문서
+
+- 주석과 사용자 문구는 한국어. 앱 문구는 "~해요/~하세요", 관리자 문구는 "~합니다".
+- 파일 맨 위 주석에는 이 파일이 **무엇을 왜** 하는지 적는다. 엔드포인트 목록이 있는 라우터는 경로를 주석에 적는다.
+- 고친 뒤 확인은 아래 두 가지를 모든 워크스페이스에서 한다.
+  - `npx tsc --noEmit`
+  - `npx vitest run`

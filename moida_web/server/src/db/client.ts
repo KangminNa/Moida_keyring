@@ -9,3 +9,7 @@ export function createDb(url: string) {
 }
 
 export type DB = ReturnType<typeof createDb>;
+/** db.transaction(async (tx) => …)의 tx */
+export type Tx = Parameters<Parameters<DB['transaction']>[0]>[0];
+/** 트랜잭션 안팎 어디서나 부를 수 있는 함수의 db 인자 */
+export type DbOrTx = DB | Tx;

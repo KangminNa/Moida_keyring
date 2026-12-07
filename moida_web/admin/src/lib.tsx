@@ -86,6 +86,9 @@ export const LABEL: Record<string, string> = {
   viewer: '조회자',
   sent: '발송',
   failed: '실패',
+  draft: '작성 중',
+  published: '게시 중',
+  archived: '보관',
 };
 
 export const Badge = ({ value }: { value: string }) => <span className={`badge b-${value}`}>{LABEL[value] ?? value}</span>;

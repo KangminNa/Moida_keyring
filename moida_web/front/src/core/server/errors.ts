@@ -36,14 +36,20 @@ export function codeMessage(code: string): string {
   return MESSAGES[head] ?? code;
 }
 
+/**
+ * 화면에 보여 줄 오류 문구. 순서: 상황별 문구 → 서버가 준 message → 코드별 문구(MESSAGES) → 코드 그대로.
+ * 서버 오류 응답은 { error: 'CODE', message?: '한국어' } (docs/CONVENTIONS.md)
+ */
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {
-    const base = MESSAGES[e.code] ?? `문제가 생겼습니다 (${e.code})`;
-    if (e.code === 'CODE_MISMATCH' && typeof e.data.attemptsLeft === 'number') return `${base} (남은 횟수 ${e.data.attemptsLeft})`;
-    if (e.code === 'RESEND_TOO_SOON' && typeof e.data.retryAfter === 'number') return `${e.data.retryAfter}초 뒤에 다시 보낼 수 있습니다.`;
-    return base;
+    const head = e.code.split(':')[0];
+    if (head === 'CODE_MISMATCH' && typeof e.data.attemptsLeft === 'number') return `${MESSAGES.CODE_MISMATCH} (남은 횟수 ${e.data.attemptsLeft})`;
+    if (head === 'RESEND_TOO_SOON' && typeof e.data.retryAfter === 'number') return `${e.data.retryAfter}초 뒤에 다시 보낼 수 있습니다.`;
+    if (typeof e.data.message === 'string' && e.data.message) return e.data.message;
+    return MESSAGES[head] ?? `문제가 생겼습니다 (${e.code})`;
   }
   return e instanceof Error ? e.message : String(e);
 }
 
-export const isCode = (e: unknown, code: string) => e instanceof ApiError && e.code === code;
+/** 오류 코드 확인. "MISSING_KEY:DATA_GO_KR_KEY"처럼 뒤에 설명이 붙은 코드도 앞부분으로 맞춘다 */
+export const isCode = (e: unknown, code: string) => e instanceof ApiError && e.code.split(':')[0] === code;

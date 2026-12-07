@@ -5,7 +5,8 @@
 import { randomInt, timingSafeEqual } from 'node:crypto';
 import { count, sql } from 'drizzle-orm';
 import type { DB } from '../db/client';
-import { adminAuditLogs, admins } from '../db/schema';
+import { admins } from '../db/schema';
+import { writeAudit } from './audit';
 import { hashPassword } from '../lib/crypto';
 import { MemoryKv, type Kv } from '../infra/kv';
 
@@ -75,7 +76,7 @@ export class SetupGate {
       const [{ n }] = await tx.select({ n: count() }).from(admins);
       if (n > 0) return 'already' as const;
       const [a] = await tx.insert(admins).values({ email, name: input.name.trim(), role: 'owner', passwordHash }).returning({ id: admins.id });
-      await tx.insert(adminAuditLogs).values({ adminId: a.id, adminEmail: email, action: 'setup.owner_created', ip: input.ip });
+      await writeAudit(tx, { action: 'setup.owner_created', adminId: a.id, adminEmail: email, ip: input.ip });
       return 'created' as const;
     });
     if (result === 'created') await this.kv.del(KEY);

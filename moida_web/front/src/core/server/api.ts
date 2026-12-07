@@ -2,7 +2,7 @@
 // - access token이 곧 만료되면 먼저 갱신, 401 TOKEN_INVALID면 한 번 갱신 후 재시도
 // - 세션이 끊겼으면(SESSION_REPLACED 등) 저장된 세션을 지우고 onSessionLost로 알린다
 
-import { fail, type AdapterParams, type AdapterResponse } from '@moida/shared';
+import { fail, type AdapterParams, type AdapterResponse, type BusStop, type SubwayLine } from '@moida/shared';
 import type { SessionStore, Tokens } from './session';
 import { GATE_HEADER, gateToken, onGateRejected } from './gate';
 
@@ -71,19 +71,7 @@ export interface AppNotice {
   read: boolean;
 }
 
-export interface BusStop {
-  arsId: string;
-  name: string;
-  /** 다음 정류장 (같은 이름 정류장이 길 양쪽에 있을 때 방향 구분) */
-  nextStop: string;
-  routes: { route: string; direction: string }[];
-}
-
-export interface SubwayLine {
-  line: string;
-  label: string;
-  directions: { dir: string; label: string }[];
-}
+export type { BusStop, SubwayLine };
 
 export class ServerApi {
   private refreshing: Promise<void> | null = null;

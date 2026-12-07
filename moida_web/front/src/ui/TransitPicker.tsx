@@ -2,23 +2,18 @@
 // 서버 검색(lookup)이 안 되면(키 없음·오프라인) 설정 화면이 직접 입력으로 바꿔 준다.
 
 import { useEffect, useState } from 'react';
-import { ApiError, type BusStop, type ServerApi, type SubwayLine } from '../core/server/api';
+import type { BusStop, SubwayLine } from '@moida/shared';
+import { ApiError, type ServerApi } from '../core/server/api';
+import { errorMessage, isCode } from '../core/server/errors';
 
 type Values = Record<string, string>;
 type SetMany = (patch: Values) => void;
 
+/** 검색 오류: 공통 문구에, 검색할 수 없을 때는 직접 입력 안내를 붙인다 */
 function lookupError(e: unknown): string {
-  if (e instanceof ApiError) {
-    if (typeof e.data.message === 'string') return e.data.message;
-    if (e.code === 'NETWORK') return '서버에 연결할 수 없어요.';
-    if (e.code.startsWith('MISSING_KEY')) return '서버에 교통 API 키가 설정되지 않았어요. 직접 입력해 주세요.';
-    if (e.code === 'STOP_NOT_FOUND') return '정류장을 찾지 못했어요.';
-    if (e.code === 'STATION_NOT_FOUND') return '역을 찾지 못했어요.';
-    if (e.code === 'TOO_MANY_REQUESTS') return '검색이 너무 잦아요. 잠시 후 다시 시도해 주세요.';
-    if (typeof e.data.error === 'string' && !/^[A-Z_:0-9]+$/.test(e.data.error)) return e.data.error;
-    return '검색하지 못했어요. 잠시 후 다시 시도하거나 직접 입력해 주세요.';
-  }
-  return String(e);
+  if (isCode(e, 'MISSING_KEY')) return '서버에 교통 API 키가 설정되지 않았어요. 직접 입력해 주세요.';
+  if (e instanceof ApiError && (e.code.startsWith('UPSTREAM') || e.status >= 500)) return '검색하지 못했어요. 잠시 후 다시 시도하거나 직접 입력해 주세요.';
+  return errorMessage(e);
 }
 
 function SearchBox({ placeholder, initial, busy, onSearch }: { placeholder: string; initial?: string; busy: boolean; onSearch: (q: string) => void }) {

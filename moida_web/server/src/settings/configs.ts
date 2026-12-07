@@ -261,6 +261,7 @@ export const CONFIG_DEFS = {
       keyringNameMaxLength: '키링 이름 최대 글자 수',
       publicRequestsPerMinute: '앱 API: IP 하나가 1분에 보낼 수 있는 요청 수',
       claimPerMinutePerIp: '키링 등록: IP 하나가 1분에 시도할 수 있는 횟수',
+      lookupPerMinute: '버스·지하철 검색(설정 화면): 키링 하나가 1분에 검색할 수 있는 횟수',
       requestBodyMaxKb: '요청 본문 최대 크기(KB)',
       adaptersRequireAuth: '어댑터(버스·지하철·날씨) 호출에 앱 로그인 필요 — 끄면 누구나 호출 가능(개발용)',
     },
@@ -271,6 +272,7 @@ export const CONFIG_DEFS = {
       keyringNameMaxLength: z.number().int().min(4).max(100).default(20),
       publicRequestsPerMinute: z.number().int().min(10).max(100000).default(120),
       claimPerMinutePerIp: z.number().int().min(1).max(1000).default(10),
+      lookupPerMinute: z.number().int().min(5).max(1000).default(30),
       requestBodyMaxKb: z.number().int().min(8).max(10240).default(64),
       adaptersRequireAuth: z.boolean().default(true),
     }),
@@ -307,7 +309,6 @@ export const CONFIG_DEFS = {
 export type ConfigKey = keyof typeof CONFIG_DEFS;
 export type ConfigValue<K extends ConfigKey> = z.infer<(typeof CONFIG_DEFS)[K]['schema']>;
 export const isConfigKey = (s: string): s is ConfigKey => s in CONFIG_DEFS;
-export const PUBLIC_CONFIG_KEYS = (Object.keys(CONFIG_DEFS) as ConfigKey[]).filter((k) => CONFIG_DEFS[k].isPublic);
 
 export interface ConfigReader {
   get<K extends ConfigKey>(key: K): Promise<ConfigValue<K>>;

@@ -5,11 +5,11 @@
 // 캐시: 정류소 번호 단위 (노선은 캐시 키에 넣지 않음 → 같은 정류장 사용자 모두 공유)
 // select: 사용자가 고른 노선만 골라 앱이 기대하는 형식으로 바꾼다 (front 카탈로그 bus-arrival / bus-list)
 
-import { XMLParser } from 'fast-xml-parser';
 import { fail, nowSec, type AdapterParams, type AdapterResponse } from '@moida/shared';
 import { normalizeServiceKey, ttlFor, type ServerAdapter } from './types';
+import { SEOUL_BUS_BASE, UPSTREAM_TIMEOUT_MS, parseBusEnvelope } from './seoulApi';
 
-const ENDPOINT = 'http://ws.bus.go.kr/api/rest/stationinfo/getStationByUid';
+const ENDPOINT = `${SEOUL_BUS_BASE}/getStationByUid`;
 
 /** 캐시에 저장하는 원본: 정류장의 모든 노선 */
 export interface BusRoute {
@@ -44,10 +44,6 @@ export function parseArrmsg(raw: string | undefined): ArrMsg {
   return { sec, stops: st ? Number(st[1]) : null, status: sec === null ? 'unknown' : 'running' };
 }
 
-const xml = new XMLParser({ parseTagValue: false, ignoreAttributes: true, trimValues: true });
-
-const asArray = <T>(v: T | T[] | undefined): T[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
-
 interface RawItem {
   rtNm?: string;
   stNm?: string;
@@ -58,25 +54,10 @@ interface RawItem {
 
 /** API XML → 원본 (테스트에서도 쓰도록 분리) */
 export function parseStationXml(text: string, now: number): AdapterResponse {
-  let doc: {
-    ServiceResult?: { msgHeader?: { headerCd?: string; headerMsg?: string }; msgBody?: { itemList?: RawItem | RawItem[] } };
-    OpenAPI_ServiceResponse?: { cmmMsgHeader?: { returnReasonCode?: string; returnAuthMsg?: string; errMsg?: string } };
-  };
-  try {
-    doc = xml.parse(text);
-  } catch {
-    return fail('UPSTREAM_BAD_RESPONSE');
-  }
-  // 공공데이터포털 게이트웨이 오류 (키 미등록·한도 초과 등)는 다른 형식으로 온다
-  const gw = doc.OpenAPI_ServiceResponse?.cmmMsgHeader;
-  if (gw) return fail(`AUTH_${gw.returnReasonCode ?? 'ERROR'}:${gw.returnAuthMsg ?? gw.errMsg ?? ''}`.slice(0, 120), 600);
-  if (!doc.ServiceResult) return fail('UPSTREAM_BAD_RESPONSE');
-  const header = doc.ServiceResult?.msgHeader;
-  const code = String(header?.headerCd ?? '');
-  // 0 = 정상, 4 = 결과 없음. 그 밖(인증 실패, 한도 초과 등)은 오류
-  if (code !== '0' && code !== '4') return fail(`UPSTREAM_${code || 'ERROR'}:${header?.headerMsg ?? ''}`.slice(0, 120), 300);
-  const items = asArray(doc.ServiceResult?.msgBody?.itemList);
-  if (code === '4' || items.length === 0) return fail('STOP_NOT_FOUND', 3600);
+  const env = parseBusEnvelope<RawItem>(text);
+  if (!env.ok) return fail(env.error, env.ttl);
+  if (env.empty) return fail('STOP_NOT_FOUND', 3600);
+  const items = env.items;
 
   const routes: BusRoute[] = items.map((it) => {
     const a = parseArrmsg(it.arrmsg1);
@@ -164,7 +145,7 @@ export const seoulBus: ServerAdapter = {
     const arsId = (p.arsId ?? '').replace(/\D/g, '');
     if (!/^\d{5}$/.test(arsId)) return fail('BAD_PARAMS:arsId는 정류소 번호 5자리', 3600);
     const url = `${ENDPOINT}?${new URLSearchParams({ serviceKey: normalizeServiceKey(ctx.secrets.DATA_GO_KR_KEY ?? ''), arsId })}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
     if (!res.ok) return fail(`UPSTREAM_HTTP_${res.status}`);
     return parseStationXml(await res.text(), nowSec());
   },

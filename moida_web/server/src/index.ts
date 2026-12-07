@@ -73,7 +73,7 @@ const publicApp = createApp({
     ? { middleware: gateMiddleware(appGate), routes: gateRoutes({ db, gate: appGate, throttle, configs, log: securityLog, enabled: true }) }
     : { middleware: async (_c, next) => next(), routes: gateRoutes({ db, gate: appGate, throttle, configs, log: securityLog, enabled: false }) },
   authenticate: appAuthenticate,
-  lookup: lookupRoutes({ kv: kv.kv, secrets, limiter, authenticate: appAuthenticate }),
+  lookup: lookupRoutes({ kv: kv.kv, secrets, configs, limiter, authenticate: appAuthenticate }),
 });
 const publicServer = serve({ fetch: publicApp.fetch, port: env.PORT, hostname: env.HOST }, (info) => {
   console.log(`app API    http://${env.HOST}:${info.port} (mail: ${env.MAIL_TRANSPORT}, trust proxy: ${env.TRUST_PROXY}, kv: ${kv.status().backend}, gate: ${env.APP_GATE})`);

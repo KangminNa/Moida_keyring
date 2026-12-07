@@ -11,6 +11,8 @@ import { keyringSessions, keyrings, notices, phones } from '../db/schema';
 import type { ConfigReader, ConfigValue } from '../settings/configs';
 import type { SecretStore } from '../settings/secrets';
 import { FcmClient, pool, type PushMessage } from './fcm';
+import { kstHour } from '../lib/time';
+import type { NoticeTarget } from '../notices/notices';
 
 export interface PushResult {
   at: string;
@@ -23,10 +25,6 @@ export interface PushResult {
   /** 실패 사유 몇 개 (원인 파악용) */
   samples?: string[];
 }
-
-type Target = { type: 'all' } | { type: 'keyrings'; ids: string[] };
-
-const kstHour = (d = new Date()) => (d.getUTCHours() + 9) % 24;
 
 /** start~end(끝 미포함) 사이인지. 21~8처럼 자정을 넘는 구간도 처리. 같으면 금지 시간 없음 */
 export function inQuietHours(hour: number, start: number, end: number): boolean {
@@ -72,7 +70,7 @@ export class PushService {
   }
 
   /** 보낼 폰 목록 */
-  async tokensFor(target: Target, adOnly: boolean): Promise<{ phoneId: string; token: string }[]> {
+  async tokensFor(target: NoticeTarget, adOnly: boolean): Promise<{ phoneId: string; token: string }[]> {
     if (target.type === 'keyrings' && target.ids.length === 0) return [];
     const rows = await this.db
       .select({ phoneId: phones.id, token: phones.pushToken })
@@ -139,7 +137,7 @@ export class PushService {
       result = stop(`광고성 푸시 금지 시간입니다 (${cfg.adQuietStartHour}시~${cfg.adQuietEndHour}시). 이후에 다시 보내세요.`);
     else {
       try {
-        const list = await this.tokensFor(n.target as Target, n.isAd);
+        const list = await this.tokensFor(n.target as NoticeTarget, n.isAd);
         result = await this.deliver(list, buildMessage(n, cfg), cfg);
       } catch (err) {
         result = stop(err instanceof Error ? err.message.slice(0, 200) : String(err));

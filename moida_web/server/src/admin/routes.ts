@@ -2,7 +2,7 @@
 // 권한: viewer = 조회, operator = 운영 변경(키링·문의·설정·테스트 메일), owner = 비밀값·관리자 계정·감사 로그
 
 import { Hono, type Context } from 'hono';
-import { and, count, desc, eq, gte, ilike, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gte, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { DB } from '../db/client';
 import {
@@ -18,8 +18,8 @@ import {
   keyrings,
   phones,
 } from '../db/schema';
-import { hashPassword, passwordProblem, verifyPassword } from '../lib/crypto';
-import { resetKeyring } from '../domain/keyring';
+import { hashPassword, verifyPassword } from '../lib/crypto';
+import { resetKeyring, revokeKeyringSessions } from '../domain/keyring';
 import type { Kv } from '../infra/kv';
 import { lastCleanup, runCleanupOnce } from '../jobs/cleanup';
 import { noticeAdminRoutes } from '../notices/notices';
@@ -29,10 +29,15 @@ import type { Mailer } from '../mail/mailer';
 import { CONFIG_DEFS, isConfigKey, validateConfig, type ConfigKey, type ConfigStore } from '../settings/configs';
 import { isSecretName, type SecretStore } from '../settings/secrets';
 import type { AdapterCache } from '../cache';
-import { ADMIN_ROLES, LoginThrottle, adminAuth, audit, clientIp, lockPolicy, login, requireRole, type AdminEnv } from './auth';
+import { ADMIN_ROLES, LoginThrottle, adminAuth, adminPasswordProblem, audit, lockPolicy, login, requireRole, revokeAdminSessions, type AdminEnv } from './auth';
+import { clientIp, userAgent } from '../http/security';
 import type { SetupGate } from './setup';
 import type { AdminGuard, SecurityLog } from './guard';
 import type { PushResult, PushService } from '../push/service';
+import { apiError } from '../http/respond';
+import { parseBody } from '../http/respond';
+import { DAY_MS } from '../lib/time';
+import { maskEmail } from '../lib/mask';
 
 export interface AdminDeps {
   db: DB;
@@ -59,13 +64,6 @@ export interface AdminDeps {
 
 const OPERATORS = ['owner', 'operator'] as const;
 
-/** 요청 본문 검증. 실패하면 400 응답을 돌려준다 */
-async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T> | Response> {
-  const raw = await c.req.json().catch(() => undefined);
-  const r = schema.safeParse(raw);
-  if (r.success) return r.data;
-  return c.json({ error: r.error.issues.map((i) => `${i.path.join('.') || '(본문)'}: ${i.message}`).join(', ') }, 400);
-}
 
 function paging(c: Context) {
   const page = Math.max(1, Number(c.req.query('page')) || 1);
@@ -73,15 +71,7 @@ function paging(c: Context) {
   return { page, size, offset: (page - 1) * size };
 }
 
-/** so***@example.com */
-export function maskEmail(email: string | null): string | null {
-  if (!email) return null;
-  const [user, domain] = email.split('@');
-  if (!domain) return '***';
-  return `${user.slice(0, 2)}${'*'.repeat(Math.max(1, Math.min(6, user.length - 2)))}@${domain}`;
-}
 
-const DAY = 24 * 60 * 60 * 1000;
 
 export function adminRoutes(deps: AdminDeps) {
   const { db, secrets, configs, mailer, cache, setup, adapterNames, throttle, kvStatus, kv, push } = deps;
@@ -91,10 +81,10 @@ export function adminRoutes(deps: AdminDeps) {
   // ---------------------------------------------------------------- 인증
 
   r.post('/auth/login', async (c) => {
-    const b = await body(c, z.object({ email: z.string().email(), password: z.string().min(1) }));
+    const b = await parseBody(c, z.object({ email: z.string().email(), password: z.string().min(1) }));
     if (b instanceof Response) return b;
-    const res = await login(db, throttle, configs, { ...b, ip: clientIp(c), userAgent: c.req.header('user-agent') ?? '' }, securityLog);
-    if (!res.ok) return c.json({ error: res.error }, res.status);
+    const res = await login(db, throttle, configs, { ...b, ip: clientIp(c), userAgent: userAgent(c) }, securityLog);
+    if (!res.ok) return apiError(c, res.status, res.error);
     return c.json({ token: res.token, expiresAt: res.expiresAt, admin: res.admin });
   });
 
@@ -107,7 +97,7 @@ export function adminRoutes(deps: AdminDeps) {
   });
 
   r.post('/setup', async (c) => {
-    const b = await body(
+    const b = await parseBody(
       c,
       z.object({ code: z.string().min(1), email: z.string().email(), name: z.string().trim().min(1).max(50), password: z.string() }),
     );
@@ -115,27 +105,28 @@ export function adminRoutes(deps: AdminDeps) {
     const ip = clientIp(c);
     const keys = [`setup:${ip}`];
     const locked = await throttle.lockedFor(keys);
-    if (locked) return c.json({ error: `시도가 너무 많습니다. ${Math.ceil(locked / 60)}분 후 다시 시도하세요.` }, 429);
-    if (!(await setup.needsSetup())) return c.json({ error: '이미 관리자가 있습니다. 로그인하세요.' }, 409);
+    if (locked) return apiError(c, 429, `시도가 너무 많습니다. ${Math.ceil(locked / 60)}분 후 다시 시도하세요.`);
+    if (!(await setup.needsSetup())) return apiError(c, 409, '이미 관리자가 있습니다. 로그인하세요.');
     if (!(await setup.verify(b.code))) {
       await throttle.fail(keys, await lockPolicy(configs));
       await securityLog({ action: 'setup.code_failed', ip, email: b.email.trim().toLowerCase() });
-      return c.json({ error: '설정 코드가 맞지 않습니다. 서버 로그에 찍힌 코드를 확인하세요.' }, 403);
+      return apiError(c, 403, '설정 코드가 맞지 않습니다. 서버 로그에 찍힌 코드를 확인하세요.');
     }
-    const problem = passwordProblem(b.password, (await configs.get('auth.admin')).passwordMinLength);
-    if (problem) return c.json({ error: problem }, 400);
+    const problem = await adminPasswordProblem(configs, b.password);
+    if (problem) return apiError(c, 400, problem);
     const created = await setup.createOwner({ email: b.email, name: b.name, password: b.password, ip });
-    if (created === 'already') return c.json({ error: '이미 관리자가 있습니다. 로그인하세요.' }, 409);
+    if (created === 'already') return apiError(c, 409, '이미 관리자가 있습니다. 로그인하세요.');
     await throttle.reset(keys);
     // 만든 계정으로 바로 로그인
-    const res = await login(db, throttle, configs, { email: b.email, password: b.password, ip, userAgent: c.req.header('user-agent') ?? '' });
-    if (!res.ok) return c.json({ error: res.error }, res.status);
+    const res = await login(db, throttle, configs, { email: b.email, password: b.password, ip, userAgent: userAgent(c) }, securityLog);
+    if (!res.ok) return apiError(c, res.status, res.error);
     return c.json({ token: res.token, expiresAt: res.expiresAt, admin: res.admin }, 201);
   });
 
   // 위의 로그인·설정을 뺀 나머지는 관리자 로그인 필요
-  const OPEN = ['/auth/login', '/setup', '/setup/status'];
-  r.use('*', async (c, next) => (OPEN.some((p) => c.req.path.endsWith(p)) ? next() : adminAuth(db)(c, next)));
+  // (경로 끝만 비교하면 나중에 …/setup으로 끝나는 경로가 생길 때 로그인 없이 열리므로 정확히 비교)
+  const OPEN = new Set(['/admin/auth/login', '/admin/setup', '/admin/setup/status']);
+  r.use('*', async (c, next) => (OPEN.has(c.req.path) ? next() : adminAuth(db)(c, next)));
 
   r.get('/auth/me', (c) => c.json({ admin: c.var.admin }));
 
@@ -145,18 +136,15 @@ export function adminRoutes(deps: AdminDeps) {
   });
 
   r.post('/auth/password', async (c) => {
-    const b = await body(c, z.object({ current: z.string(), next: z.string() }));
+    const b = await parseBody(c, z.object({ current: z.string(), next: z.string() }));
     if (b instanceof Response) return b;
-    const problem = passwordProblem(b.next, (await configs.get('auth.admin')).passwordMinLength);
-    if (problem) return c.json({ error: problem }, 400);
+    const problem = await adminPasswordProblem(configs, b.next);
+    if (problem) return apiError(c, 400, problem);
     const [a] = await db.select().from(admins).where(eq(admins.id, c.var.admin.id)).limit(1);
-    if (!a || !(await verifyPassword(b.current, a.passwordHash))) return c.json({ error: '현재 비밀번호가 맞지 않습니다.' }, 400);
+    if (!a || !(await verifyPassword(b.current, a.passwordHash))) return apiError(c, 400, '현재 비밀번호가 맞지 않습니다.');
     await db.update(admins).set({ passwordHash: await hashPassword(b.next) }).where(eq(admins.id, a.id));
     // 다른 세션은 모두 끊는다
-    await db
-      .update(adminSessions)
-      .set({ revokedAt: new Date() })
-      .where(and(eq(adminSessions.adminId, a.id), ne(adminSessions.id, c.var.admin.sessionId), isNull(adminSessions.revokedAt)));
+    await revokeAdminSessions(db, a.id, { except: c.var.admin.sessionId });
     await audit(db, c, 'auth.password_change');
     return c.json({ ok: true });
   });
@@ -165,7 +153,7 @@ export function adminRoutes(deps: AdminDeps) {
 
   /** 차단된 IP 풀기 (이상 접근 차단·로그인 잠금). 차단 기록은 감사 로그에서 security.·auth.로 찾는다 */
   r.delete('/security/blocks/:ip', requireRole('owner'), async (c) => {
-    if (!deps.guard) return c.json({ error: '차단 기능이 꺼져 있습니다.' }, 400);
+    if (!deps.guard) return apiError(c, 400, '차단 기능이 꺼져 있습니다.');
     const ip = c.req.param('ip').trim();
     await deps.guard.unblock(ip);
     await audit(db, c, 'security.ip_unblocked', { type: 'ip', id: ip });
@@ -175,8 +163,8 @@ export function adminRoutes(deps: AdminDeps) {
   // ---------------------------------------------------------------- 대시보드
 
   r.get('/dashboard', async (c) => {
-    const since7 = new Date(Date.now() - 7 * DAY);
-    const since1 = new Date(Date.now() - DAY);
+    const since7 = new Date(Date.now() - 7 * DAY_MS);
+    const since1 = new Date(Date.now() - DAY_MS);
     const n = async (q: Promise<{ n: number }[]>) => (await q)[0]?.n ?? 0;
     const [keyringTotal, keyringNew7, keyringActive7, suspended, phoneTotal, openInquiries, mailFailed24h] = await Promise.all([
       n(db.select({ n: count() }).from(keyrings)),
@@ -237,7 +225,7 @@ export function adminRoutes(deps: AdminDeps) {
   r.get('/keyrings/:id', async (c) => {
     const id = c.req.param('id');
     const [k] = await db.select().from(keyrings).where(eq(keyrings.id, id)).limit(1);
-    if (!k) return c.json({ error: '키링을 찾을 수 없습니다.' }, 404);
+    if (!k) return apiError(c, 404, '키링을 찾을 수 없습니다.');
     const [sessions, installed, agreed, recentInquiries] = await Promise.all([
       db
         .select({
@@ -279,14 +267,14 @@ export function adminRoutes(deps: AdminDeps) {
   r.get('/keyrings/:id/email', async (c) => {
     const id = c.req.param('id');
     const [k] = await db.select({ email: keyrings.email }).from(keyrings).where(eq(keyrings.id, id)).limit(1);
-    if (!k) return c.json({ error: '키링을 찾을 수 없습니다.' }, 404);
+    if (!k) return apiError(c, 404, '키링을 찾을 수 없습니다.');
     await audit(db, c, 'keyring.reveal_email', { type: 'keyring', id });
     return c.json({ email: k.email });
   });
 
   r.post('/keyrings/:id/suspend', requireRole(...OPERATORS), async (c) => {
     const id = c.req.param('id');
-    const b = await body(c, z.object({ reason: z.string().min(1).max(500) }));
+    const b = await parseBody(c, z.object({ reason: z.string().min(1).max(500) }));
     if (b instanceof Response) return b;
     await db.update(keyrings).set({ status: 'suspended' }).where(eq(keyrings.id, id));
     await revokeKeyringSessions(db, id, 'admin');
@@ -303,7 +291,7 @@ export function adminRoutes(deps: AdminDeps) {
 
   r.post('/keyrings/:id/revoke-sessions', requireRole(...OPERATORS), async (c) => {
     const id = c.req.param('id');
-    const n = await revokeKeyringSessions(db, id, 'admin');
+    const n = (await revokeKeyringSessions(db, id, 'admin')).length;
     await audit(db, c, 'keyring.revoke_sessions', { type: 'keyring', id }, { revoked: n });
     return c.json({ ok: true, revoked: n });
   });
@@ -315,7 +303,7 @@ export function adminRoutes(deps: AdminDeps) {
   r.delete('/keyrings/:id', requireRole(...OPERATORS), async (c) => {
     const id = c.req.param('id');
     const [k] = await db.select({ serial: keyrings.serial }).from(keyrings).where(eq(keyrings.id, id)).limit(1);
-    if (!k) return c.json({ error: '키링을 찾을 수 없습니다.' }, 404);
+    if (!k) return apiError(c, 404, '키링을 찾을 수 없습니다.');
     const res = await db.transaction((tx) => resetKeyring(tx, id, 'admin'));
     await audit(db, c, 'keyring.reset', { type: 'keyring', id }, { serial: k.serial, ...res });
     return c.json({ ok: true, ...res });
@@ -358,7 +346,7 @@ export function adminRoutes(deps: AdminDeps) {
   r.get('/inquiries/:id', async (c) => {
     const id = Number(c.req.param('id'));
     const [i] = await db.select().from(inquiries).where(eq(inquiries.id, id)).limit(1);
-    if (!i) return c.json({ error: '문의를 찾을 수 없습니다.' }, 404);
+    if (!i) return apiError(c, 404, '문의를 찾을 수 없습니다.');
     const messages = await db.select().from(inquiryMessages).where(eq(inquiryMessages.inquiryId, id)).orderBy(inquiryMessages.createdAt);
     // 문의 상세는 답장을 위해 이메일 원문이 필요 → 조회 기록
     await audit(db, c, 'inquiry.view', { type: 'inquiry', id });
@@ -367,7 +355,7 @@ export function adminRoutes(deps: AdminDeps) {
 
   r.patch('/inquiries/:id', requireRole(...OPERATORS), async (c) => {
     const id = Number(c.req.param('id'));
-    const b = await body(
+    const b = await parseBody(
       c,
       z.object({ status: z.enum(['open', 'in_progress', 'answered', 'closed']).optional(), adminMemo: z.string().max(5000).nullable().optional() }),
     );
@@ -380,12 +368,12 @@ export function adminRoutes(deps: AdminDeps) {
   /** 콘솔에서 답장: 사용자에게 메일 + 내 문의에 표시 */
   r.post('/inquiries/:id/reply', requireRole(...OPERATORS), async (c) => {
     const id = Number(c.req.param('id'));
-    const b = await body(c, z.object({ body: z.string().min(1).max(10000) }));
+    const b = await parseBody(c, z.object({ body: z.string().min(1).max(10000) }));
     if (b instanceof Response) return b;
     const [i] = await db.select().from(inquiries).where(eq(inquiries.id, id)).limit(1);
-    if (!i) return c.json({ error: '문의를 찾을 수 없습니다.' }, 404);
+    if (!i) return apiError(c, 404, '문의를 찾을 수 없습니다.');
     const mail = await renderMail(configs, 'inquiryReply', { id, title: i.title, reply: b.body });
-    const sent = await mailer.send({ to: i.email, ...mail, template: 'inquiry_reply', keyringId: i.keyringId });
+    const sent = await mailer.send({ to: i.email, ...mail, template: 'inquiryReply', keyringId: i.keyringId });
     await db.insert(inquiryMessages).values({
       inquiryId: id,
       author: 'admin',
@@ -407,7 +395,7 @@ export function adminRoutes(deps: AdminDeps) {
 
   // ---------------------------------------------------------------- 푸시 테스트
   r.post('/push/test', requireRole(...OPERATORS), async (c) => {
-    const b = await body(c, z.object({ keyringId: z.string().uuid(), title: z.string().trim().min(1).max(100).default('MOIDA KEY 테스트'), body: z.string().trim().min(1).max(300).default('푸시 알림이 잘 도착했습니다.') }));
+    const b = await parseBody(c, z.object({ keyringId: z.string().uuid(), title: z.string().trim().min(1).max(100).default('MOIDA KEY 테스트'), body: z.string().trim().min(1).max(300).default('푸시 알림이 잘 도착했습니다.') }));
     if (b instanceof Response) return b;
     let res: PushResult | { error: string };
     try {
@@ -424,7 +412,7 @@ export function adminRoutes(deps: AdminDeps) {
 
   r.post('/jobs/cleanup/run', requireRole('owner'), async (c) => {
     const res = await runCleanupOnce(db, configs, kv, 'admin');
-    if (!res) return c.json({ error: '다른 서버에서 정리 작업이 실행 중입니다.' }, 409);
+    if (!res) return apiError(c, 409, '다른 서버에서 정리 작업이 실행 중입니다.');
     await audit(db, c, 'job.cleanup', undefined, res.counts);
     return c.json(res);
   });
@@ -433,8 +421,8 @@ export function adminRoutes(deps: AdminDeps) {
   /** body.value가 있으면 저장 전 새 값을, 없으면 저장된 값을 시험한다. 값은 기록하지 않는다 */
   r.post('/settings/secrets/:name/test', requireRole(...OPERATORS), async (c) => {
     const name = c.req.param('name');
-    if (!isSecretName(name)) return c.json({ error: '알 수 없는 항목입니다.' }, 404);
-    const b = await body(c, z.object({ value: z.string().max(4000).optional() }).default({}));
+    if (!isSecretName(name)) return apiError(c, 404, '알 수 없는 항목입니다.');
+    const b = await parseBody(c, z.object({ value: z.string().max(4000).optional() }).default({}));
     if (b instanceof Response) return b;
     const value = b.value?.trim() || (await secrets.get(name));
     const res = await testSecret(name, value, configs);
@@ -446,8 +434,8 @@ export function adminRoutes(deps: AdminDeps) {
 
   r.put('/settings/secrets/:name', requireRole('owner'), async (c) => {
     const name = c.req.param('name');
-    if (!isSecretName(name)) return c.json({ error: '알 수 없는 항목입니다.' }, 404);
-    const b = await body(c, z.object({ value: z.string().trim().min(1).max(4000) }));
+    if (!isSecretName(name)) return apiError(c, 404, '알 수 없는 항목입니다.');
+    const b = await parseBody(c, z.object({ value: z.string().trim().min(1).max(4000) }));
     if (b instanceof Response) return b;
     await secrets.set(name, b.value, c.var.admin.id);
     await audit(db, c, 'secret.set', { type: 'secret', id: name });   // 값은 기록하지 않는다
@@ -456,7 +444,7 @@ export function adminRoutes(deps: AdminDeps) {
 
   r.delete('/settings/secrets/:name', requireRole('owner'), async (c) => {
     const name = c.req.param('name');
-    if (!isSecretName(name)) return c.json({ error: '알 수 없는 항목입니다.' }, 404);
+    if (!isSecretName(name)) return apiError(c, 404, '알 수 없는 항목입니다.');
     await secrets.remove(name);
     await audit(db, c, 'secret.remove', { type: 'secret', id: name });
     return c.json({ ok: true });
@@ -468,7 +456,7 @@ export function adminRoutes(deps: AdminDeps) {
 
   r.put('/settings/configs/:key', requireRole(...OPERATORS), async (c) => {
     const key = c.req.param('key');
-    if (!isConfigKey(key)) return c.json({ error: '알 수 없는 설정입니다.' }, 404);
+    if (!isConfigKey(key)) return apiError(c, 404, '알 수 없는 설정입니다.');
     const raw = await c.req.json().catch(() => undefined);
     const v = validateConfig(key as ConfigKey, raw);
     if (!v.ok) return c.json({ error: v.error }, 400);
@@ -483,7 +471,7 @@ export function adminRoutes(deps: AdminDeps) {
   );
 
   r.post('/settings/mail/test', requireRole(...OPERATORS), async (c) => {
-    const b = await body(c, z.object({ to: z.string().email() }));
+    const b = await parseBody(c, z.object({ to: z.string().email() }));
     if (b instanceof Response) return b;
     const res = await mailer.send({ to: b.to, ...(await renderMail(configs, 'test', {})), template: 'test' });
     await audit(db, c, 'mail.test', undefined, { to: b.to, ok: res.ok, error: res.error });
@@ -520,16 +508,16 @@ export function adminRoutes(deps: AdminDeps) {
   });
 
   r.post('/admins', requireRole('owner'), async (c) => {
-    const b = await body(
+    const b = await parseBody(
       c,
       z.object({ email: z.string().email(), name: z.string().min(1).max(50), role: z.enum(ADMIN_ROLES as [string, ...string[]]), password: z.string() }),
     );
     if (b instanceof Response) return b;
-    const problem = passwordProblem(b.password, (await configs.get('auth.admin')).passwordMinLength);
-    if (problem) return c.json({ error: problem }, 400);
+    const problem = await adminPasswordProblem(configs, b.password);
+    if (problem) return apiError(c, 400, problem);
     const email = b.email.trim().toLowerCase();
     const [exists] = await db.select({ id: admins.id }).from(admins).where(eq(admins.email, email)).limit(1);
-    if (exists) return c.json({ error: '이미 있는 이메일입니다.' }, 409);
+    if (exists) return apiError(c, 409, '이미 있는 이메일입니다.');
     const [a] = await db
       .insert(admins)
       .values({ email, name: b.name, role: b.role, passwordHash: await hashPassword(b.password) })
@@ -540,7 +528,7 @@ export function adminRoutes(deps: AdminDeps) {
 
   r.patch('/admins/:id', requireRole('owner'), async (c) => {
     const id = c.req.param('id');
-    const b = await body(
+    const b = await parseBody(
       c,
       z.object({
         name: z.string().min(1).max(50).optional(),
@@ -551,34 +539,24 @@ export function adminRoutes(deps: AdminDeps) {
     );
     if (b instanceof Response) return b;
     if (id === c.var.admin.id && (b.role && b.role !== 'owner' || b.status === 'disabled')) {
-      return c.json({ error: '자기 자신의 owner 권한을 내리거나 비활성화할 수 없습니다.' }, 400);
+      return apiError(c, 400, '자기 자신의 owner 권한을 내리거나 비활성화할 수 없습니다.');
     }
     const patch: Partial<typeof admins.$inferInsert> = {};
     if (b.name) patch.name = b.name;
     if (b.role) patch.role = b.role;
     if (b.status) patch.status = b.status;
     if (b.password) {
-      const problem = passwordProblem(b.password, (await configs.get('auth.admin')).passwordMinLength);
-      if (problem) return c.json({ error: problem }, 400);
+      const problem = await adminPasswordProblem(configs, b.password);
+      if (problem) return apiError(c, 400, problem);
       patch.passwordHash = await hashPassword(b.password);
     }
     await db.update(admins).set(patch).where(eq(admins.id, id));
     if (b.status === 'disabled' || b.password) {
-      await db.update(adminSessions).set({ revokedAt: new Date() }).where(and(eq(adminSessions.adminId, id), isNull(adminSessions.revokedAt)));
+      await revokeAdminSessions(db, id);
     }
     await audit(db, c, 'admin.update', { type: 'admin', id }, { ...b, password: b.password ? '(changed)' : undefined });
     return c.json({ ok: true });
   });
 
   return r;
-}
-
-/** 키링의 살아 있는 세션 전부 폐기. 폐기한 수를 돌려준다 */
-async function revokeKeyringSessions(db: DB, keyringId: string, reason: string): Promise<number> {
-  const rows = await db
-    .update(keyringSessions)
-    .set({ revokedAt: new Date(), revokeReason: reason })
-    .where(and(eq(keyringSessions.keyringId, keyringId), isNull(keyringSessions.revokedAt)))
-    .returning({ id: keyringSessions.id });
-  return rows.length;
 }

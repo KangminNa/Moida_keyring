@@ -1,7 +1,7 @@
 # Moida_keyring (MOIDA KEY)
 
 사용자가 원하는 기능을 직접 추가해 작은 화면에 표시하는 개인용 스마트 키링 플랫폼.
-설계 전체는 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 참고.
+설계 전체는 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), 코드 규칙은 [docs/CONVENTIONS.md](docs/CONVENTIONS.md) 참고.
 
 ## 폴더 구조
 

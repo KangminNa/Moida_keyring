@@ -9,6 +9,7 @@ import { AdapterCache } from './cache';
 import { RateLimiter, ipAllowlist, onError, rateLimit } from './http/security';
 import type { ConfigReader } from './settings/configs';
 import type { SecretName, SecretReader } from './settings/secrets';
+import { HOUR_MS, kstDay, secondsToKstMidnight } from './lib/time';
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 const HEADERS = ['Content-Type', 'Authorization', 'X-Moida-Gate'];   // X-Moida-Gate: 임시 테스트 게이트 (app-api/gate.ts)
@@ -21,6 +22,9 @@ function bodyMax(configs: ConfigReader): MiddlewareHandler {
   };
 }
 
+/** 앱(키링) 로그인 확인 결과. 실패 코드: NO_TOKEN, TOKEN_INVALID, SESSION_* … */
+export type AppAuthenticate = (c: Context) => Promise<{ ok: true; keyringId: string } | { ok: false; status: 401 | 403; error: string }>;
+
 export interface AppDeps {
   corsOrigins: string[];
   secrets: SecretReader;
@@ -31,7 +35,7 @@ export interface AppDeps {
   /** 앱(WebView)용 API: 키링 등록·세션·이메일·설치 기능·문의 */
   appApi?: Hono<any>;
   /** 앱 로그인 확인 (어댑터 호출 한도용). 없으면(테스트) 확인하지 않는다 */
-  authenticate?: (c: Context) => Promise<{ ok: true; keyringId: string } | { ok: false; status: 401 | 403; error: string }>;
+  authenticate?: AppAuthenticate;
   /** ⚠ 임시 테스트 게이트 (app-api/gate.ts): 관리자 로그인한 폰만 앱 API 사용. 출시 전에 지운다 */
   gate?: { middleware: MiddlewareHandler; routes: Hono<any> };
   /** 설정 화면용 검색: 버스 정류장·노선, 지하철 역·방면 (lookup/transit.ts) */
@@ -85,7 +89,7 @@ export function createApp(deps: AppDeps) {
         return c.json(fail(who.error === 'NO_TOKEN' ? 'TOKEN_INVALID' : who.error, 60), who.status);
       }
       if (who.ok) {
-        const q = await limiter.take(`quota:${who.keyringId}:${kstDay()}`, limits.adapterCallsPerKeyringPerDay, 26 * 3_600_000);
+        const q = await limiter.take(`quota:${who.keyringId}:${kstDay()}`, limits.adapterCallsPerKeyringPerDay, 26 * HOUR_MS);
         if (!q.ok) return c.json(fail('QUOTA_EXCEEDED', secondsToKstMidnight()), 429);
       }
     }
@@ -116,12 +120,6 @@ export function createApp(deps: AppDeps) {
   return app;
 }
 
-/** 한국 날짜 (하루 한도의 기준) */
-const kstDay = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
-const secondsToKstMidnight = () => {
-  const kst = Date.now() + 9 * 3_600_000;
-  return Math.max(60, Math.ceil((86_400_000 - (kst % 86_400_000)) / 1000));
-};
 
 export interface AdminAppDeps {
   corsOrigins: string[];

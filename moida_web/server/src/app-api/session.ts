@@ -8,9 +8,11 @@ import { keyringSessions, keyrings, phones } from '../db/schema';
 import { newToken, sha256 } from '../lib/crypto';
 import type { TokenSigner } from '../lib/token';
 import type { ConfigReader } from '../settings/configs';
+import { revokeKeyringSessions } from '../domain/keyring';
+import type { DbOrTx } from '../db/client';
 
 /** 트랜잭션 안에서도 쓰기 위해 db·tx 둘 다 받는다 */
-type Tx = Parameters<Parameters<DB['transaction']>[0]>[0] | DB;
+type Tx = DbOrTx;
 
 export interface AppPrincipal {
   sessionId: string;
@@ -46,11 +48,7 @@ export async function openSession(
   phoneId: string,
 ): Promise<{ tokens: IssuedTokens; replacedPhones: string[] }> {
   const { accessSec, refreshSec } = await ttl(configs);
-  const revoked = await tx
-    .update(keyringSessions)
-    .set({ revokedAt: new Date(), revokeReason: 'replaced' })
-    .where(and(eq(keyringSessions.keyringId, keyringId), isNull(keyringSessions.revokedAt)))
-    .returning({ phoneId: keyringSessions.phoneId });
+  const revoked = await revokeKeyringSessions(tx, keyringId, 'replaced');
   const refreshToken = newToken();
   const refreshExp = Math.floor(Date.now() / 1000) + refreshSec;
   const [s] = await tx

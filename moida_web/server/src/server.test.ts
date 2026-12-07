@@ -12,7 +12,7 @@ import { LoginThrottle } from './admin/auth';
 import { AdminGuard, adminGuard, type SecurityEvent } from './admin/guard';
 import { TokenSigner } from './lib/token';
 import { renderText } from './mail/templates';
-import { maskEmail } from './admin/routes';
+import { maskEmail } from './lib/mask';
 import { configDefault, validateConfig, type ConfigKey, type ConfigReader, type ConfigValue } from './settings/configs';
 import type { SecretName, SecretReader } from './settings/secrets';
 

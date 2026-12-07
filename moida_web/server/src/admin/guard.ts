@@ -8,7 +8,7 @@
 
 import type { Context, MiddlewareHandler } from 'hono';
 import type { DB } from '../db/client';
-import { adminAuditLogs } from '../db/schema';
+import { writeAudit } from './audit';
 import type { Kv } from '../infra/kv';
 import { clientIp, type RateLimiter } from '../http/security';
 import type { ConfigReader } from '../settings/configs';
@@ -34,13 +34,7 @@ export function securityLogger(db: DB, log: (msg: string) => void = console.warn
   return async (e) => {
     log(`[security] ${e.action} ip=${e.ip || '-'}${e.email ? ` email=${e.email}` : ''}${e.detail ? ` ${JSON.stringify(e.detail)}` : ''}`);
     try {
-      await db.insert(adminAuditLogs).values({
-        adminId: e.adminId ?? null,
-        adminEmail: e.email ?? null,
-        action: e.action,
-        detail: e.detail ?? {},
-        ip: e.ip || null,
-      });
+      await writeAudit(db, { action: e.action, adminId: e.adminId, adminEmail: e.email, detail: e.detail, ip: e.ip });
     } catch (err) {
       log(`[security] 감사 로그 기록 실패: ${(err as Error).message}`);
     }
@@ -97,7 +91,7 @@ export function adminGuard(deps: { guard: AdminGuard; limiter: RateLimiter; conf
     const blocked = await guard.blockedFor(ip);
     if (blocked) {
       c.header('Retry-After', String(blocked));
-      return c.json({ error: 'BLOCKED', message: `비정상적인 접근으로 차단되었습니다. ${Math.ceil(blocked / 60)}분 후 다시 시도하세요.`, retryAfter: blocked }, 403);
+      return c.json({ error: 'BLOCKED', message: `비정상적인 접근으로 차단되었습니다. ${Math.ceil(blocked / 60)}분 후 다시 시도하세요.`, retryAfter: blocked }, 403);   // retryAfter 때문에 apiError 대신
     }
     const p = await guardPolicy(configs);
 

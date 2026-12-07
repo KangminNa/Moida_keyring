@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api, can, type Admin } from '../api';
-import { Badge, ErrorText, Loading, Page, fmtDate, useAction, useLoad } from '../lib';
+import { Badge, ErrorText, LABEL, Loading, Page, fmtDate, useAction, useLoad } from '../lib';
 import { pushSummary } from './Settings';
 
 interface Notice {
@@ -23,7 +23,7 @@ interface Notice {
   pushedAt: string | null;
 }
 
-const STATUS: Record<Notice['status'], string> = { draft: '작성 중', published: '게시 중', archived: '보관' };
+const STATUSES: Notice['status'][] = ['draft', 'published', 'archived'];
 
 interface Form {
   title: string;
@@ -171,9 +171,9 @@ export function NoticesPage({ admin }: { admin: Admin }) {
       <div className="filters">
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">전체</option>
-          <option value="draft">작성 중</option>
-          <option value="published">게시 중</option>
-          <option value="archived">보관</option>
+          {STATUSES.map((v) => (
+            <option key={v} value={v}>{LABEL[v]}</option>
+          ))}
         </select>
       </div>
       <Loading error={error} loading={loading && !data} />
@@ -186,7 +186,7 @@ export function NoticesPage({ admin }: { admin: Admin }) {
               <tr key={n.id}>
                 <td>{n.id}</td>
                 <td>{n.isAd && <span className="muted">(광고) </span>}{n.level === 'important' && <strong className="warn">[중요] </strong>}{n.title}</td>
-                <td><Badge value={STATUS[n.status]} /></td>
+                <td><Badge value={n.status} /></td>
                 <td>{n.target.type === 'all' ? '전체' : `키링 ${n.target.ids.length}개`}</td>
                 <td>{n.showOnKeyring ? n.keyringText : '-'}</td>
                 <td className="small">{n.startsAt ? fmtDate(n.startsAt) : '게시 즉시'} ~ {n.endsAt ? fmtDate(n.endsAt) : ''}</td>

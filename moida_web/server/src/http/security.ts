@@ -23,6 +23,9 @@ export function clientIp(c: Context): string {
   }
 }
 
+/** 기록용 브라우저 정보 (길이 제한) */
+export const userAgent = (c: Context) => (c.req.header('user-agent') ?? '').slice(0, 200);
+
 /** ::ffff:127.0.0.1 → 127.0.0.1 */
 export const normalizeIp = (ip: string) => ip.replace(/^::ffff:/, '');
 
@@ -67,10 +70,13 @@ export class RateLimiter {
   }
 }
 
-/** IP당 분당 요청 수 제한. 한도는 요청마다 읽는다 (관리자 설정이 바로 반영되도록) */
-export function rateLimit(limiter: RateLimiter, bucket: string, perMinute: () => Promise<number>): MiddlewareHandler {
+/**
+ * 분당 요청 수 제한. 기본은 IP별, keyOf로 다른 기준(키링 id 등)을 줄 수 있다.
+ * 한도는 요청마다 읽는다 (관리자 설정이 바로 반영되도록)
+ */
+export function rateLimit(limiter: RateLimiter, bucket: string, perMinute: () => Promise<number>, keyOf: (c: Context) => string = clientIp): MiddlewareHandler {
   return async (c, next) => {
-    const r = await limiter.take(`${bucket}:${clientIp(c)}`, await perMinute(), 60_000);
+    const r = await limiter.take(`${bucket}:${keyOf(c)}`, await perMinute(), 60_000);
     if (!r.ok) {
       c.header('Retry-After', String(r.retryAfter));
       return c.json({ error: 'TOO_MANY_REQUESTS', retryAfter: r.retryAfter }, 429);

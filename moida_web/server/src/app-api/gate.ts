@@ -16,15 +16,18 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { DB } from '../db/client';
-import { adminAuditLogs, admins } from '../db/schema';
+import { admins } from '../db/schema';
+import { writeAudit } from '../admin/audit';
 import type { Kv } from '../infra/kv';
 import { newToken, sha256 } from '../lib/crypto';
 import { checkAdminPassword, type LoginThrottle } from '../admin/auth';
 import type { SecurityLog } from '../admin/guard';
-import { clientIp } from '../http/security';
+import { clientIp, userAgent } from '../http/security';
 import type { ConfigReader } from '../settings/configs';
+import { apiError } from '../http/respond';
 
-export const GATE_HEADER = 'X-Moida-Gate';
+import { GATE_HEADER } from '@moida/shared';
+export { GATE_HEADER };
 const TTL_MS = 7 * 24 * 60 * 60 * 1000;   // 7일
 
 /** 게이트 없이 열어 두는 경로 */
@@ -62,7 +65,7 @@ export function gateMiddleware(gate: AppGate): MiddlewareHandler {
     if (c.req.method === 'OPTIONS' || OPEN.has(c.req.path)) return next();
     if (await gate.check(c.req.header(GATE_HEADER))) return next();
     c.header(GATE_HEADER, 'required');
-    return c.json({ error: 'GATE_REQUIRED', message: '테스트 기간에는 관리자 계정으로 로그인해야 합니다.' }, 401);
+    return apiError(c, 401, '테스트 기간에는 관리자 계정으로 로그인해야 합니다.', 'GATE_REQUIRED');
   };
 }
 
@@ -78,13 +81,13 @@ export function gateRoutes(deps: { db: DB; gate: AppGate; throttle: LoginThrottl
   r.post('/login', async (c) => {
     if (!enabled) return c.json({ error: 'GATE_OFF' }, 400);
     const b = z.object({ email: z.string().email(), password: z.string().min(1) }).safeParse(await c.req.json().catch(() => undefined));
-    if (!b.success) return c.json({ error: '이메일과 비밀번호를 입력하세요.' }, 400);
+    if (!b.success) return apiError(c, 400, '이메일과 비밀번호를 입력하세요.');
     const ip = clientIp(c);
-    const userAgent = c.req.header('user-agent') ?? '';
-    const res = await checkAdminPassword(db, throttle, configs, { ...b.data, ip, userAgent }, log, 'gate');
-    if (!res.ok) return c.json({ error: res.error }, res.status);
+    const ua = userAgent(c);
+    const res = await checkAdminPassword(db, throttle, configs, { ...b.data, ip, userAgent: ua }, log, 'gate');
+    if (!res.ok) return apiError(c, res.status, res.error);
     const token = await gate.issue(res.admin.id);
-    await db.insert(adminAuditLogs).values({ adminId: res.admin.id, adminEmail: res.admin.email, action: 'gate.login', ip, detail: { userAgent: userAgent.slice(0, 200) } });
+    await writeAudit(db, { action: 'gate.login', adminId: res.admin.id, adminEmail: res.admin.email, ip, detail: { userAgent: ua } });
     return c.json({ token, expiresInDays: TTL_MS / 86_400_000 });
   });
 

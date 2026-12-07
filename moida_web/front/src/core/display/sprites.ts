@@ -30,7 +30,6 @@ export function drawStopSign(b: Bitmap, x: number, y: number) {
 }
 
 export const TRAIN_W = 37;
-export const TRAIN_H = 10;
 
 /** 지하철 2량 37×10, 오른쪽을 향함 */
 export function drawTrain(b: Bitmap, x: number, y: number) {

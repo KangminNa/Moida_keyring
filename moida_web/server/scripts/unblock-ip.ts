@@ -6,7 +6,7 @@
 
 import { Redis } from 'ioredis';
 import { createDb } from '../src/db/client';
-import { adminAuditLogs } from '../src/db/schema';
+import { writeAudit } from '../src/admin/audit';
 import { env } from '../src/env';
 import { RedisKv } from '../src/infra/kv';
 import { AdminGuard } from '../src/admin/guard';
@@ -26,6 +26,6 @@ await new AdminGuard(new RedisKv(redis)).unblock(ip);
 await redis.quit();
 
 const db = createDb(env.DATABASE_URL);
-await db.insert(adminAuditLogs).values({ action: 'security.ip_unblocked', targetType: 'ip', targetId: ip, detail: { by: 'terminal' } });
+await writeAudit(db, { action: 'security.ip_unblocked', target: { type: 'ip', id: ip }, detail: { by: 'terminal' } });
 console.log(`차단을 풀었습니다: ${ip}`);
 process.exit(0);

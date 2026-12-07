@@ -230,7 +230,7 @@ export function ConfirmScreen({ s, app }: { s: Services; app: AppState }) {
       }
     } catch (e) {
       if (isCode(e, 'TERMS_REQUIRED')) {
-        alert('약관이 바뀌었습니다. 다시 동의해 주세요.');
+        alert(errorMessage(e));
         go('/welcome', { replace: true });
         return;
       }

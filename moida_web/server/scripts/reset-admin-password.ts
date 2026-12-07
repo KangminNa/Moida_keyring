@@ -8,7 +8,8 @@ import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { and, eq, isNull } from 'drizzle-orm';
 import { createDb } from '../src/db/client';
-import { adminAuditLogs, adminSessions, admins } from '../src/db/schema';
+import { adminSessions, admins } from '../src/db/schema';
+import { writeAudit } from '../src/admin/audit';
 import { env } from '../src/env';
 import { hashPassword, passwordProblem } from '../src/lib/crypto';
 import { ConfigStore } from '../src/settings/configs';
@@ -59,12 +60,11 @@ const revoked = await db
   .set({ revokedAt: new Date() })
   .where(and(eq(adminSessions.adminId, a.id), isNull(adminSessions.revokedAt)))
   .returning({ id: adminSessions.id });
-await db.insert(adminAuditLogs).values({
+await writeAudit(db, {
+  action: 'auth.password_reset_cli',
   adminId: a.id,
   adminEmail: a.email,
-  action: 'auth.password_reset_cli',
-  targetType: 'admin',
-  targetId: a.id,
+  target: { type: 'admin', id: a.id },
   detail: { reactivated: reactivate, sessionsRevoked: revoked.length },
 });
 

@@ -1,7 +1,9 @@
 // ⚠ 임시: 앱 테스트 게이트 — 출시 전에 지운다 (서버: server/src/app-api/gate.ts).
 // 관리자 계정으로 로그인한 폰만 앱을 쓸 수 있다. 게이트 토큰은 localStorage에 두고 모든 요청에 헤더로 보낸다.
 
-export const GATE_HEADER = 'X-Moida-Gate';
+import { GATE_HEADER } from '@moida/shared';
+
+export { GATE_HEADER };
 const KEY = 'moida.gate';
 
 // 저장소가 없는 환경(테스트 등)에서는 게이트 없이 동작한다
@@ -33,7 +35,7 @@ export async function gateLogin(baseUrl: string, email: string, password: string
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
   });
-  const data = (await res.json().catch(() => ({}))) as { token?: string; error?: string };
-  if (!res.ok || !data.token) throw new Error(data.error ?? `로그인하지 못했습니다 (HTTP ${res.status})`);
+  const data = (await res.json().catch(() => ({}))) as { token?: string; error?: string; message?: string };
+  if (!res.ok || !data.token) throw new Error(data.message ?? data.error ?? `로그인하지 못했습니다 (HTTP ${res.status})`);
   gateToken.set(data.token);
 }
