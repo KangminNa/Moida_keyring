@@ -22,7 +22,7 @@ idf.py build
 idf.py -p /dev/cu.usbserial-0001 flash monitor
 ```
 
-VS Code 작업(Tasks)과 디버그 설정은 `hardware/`에서 실행되도록 맞춰져 있다.
+VS Code 작업(Tasks)과 디버그 설정은 `hardware/`에서 실행되도록 맞춰져 있습니다
 
 ## Android 앱 빌드
 
