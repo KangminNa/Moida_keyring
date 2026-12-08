@@ -8,13 +8,14 @@ import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.lifecycleScope
+import kr.ai.moida.keyring.ble.BleMethods
+import kr.ai.moida.keyring.ble.WidgetFeed
 import kr.ai.moida.keyring.bridge.MoidaBridge
-import kr.ai.moida.keyring.bridge.Reply
 import kr.ai.moida.keyring.push.Push
 import kr.ai.moida.keyring.ui.theme.Moida_AndroidTheme
 import org.json.JSONObject
@@ -28,13 +29,9 @@ class MainActivity : ComponentActivity() {
         ),
     )
 
-    /** 알림 권한 대화상자 결과를 기다리는 요청들 */
-    private val waitingPermission = mutableListOf<Reply>()
-    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        val status = Push.permissionStatus(this)
-        waitingPermission.forEach { it.ok(JSONObject().put("status", status)) }
-        waitingPermission.clear()
-    }
+    /** 권한 요청·블루투스 켜기 창 (registerForActivityResult는 onCreate 전에 만들어야 한다) */
+    private val permissions = Permissions(this)
+    private val ble = BleMethods(this, bridge, permissions)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +44,7 @@ class MainActivity : ComponentActivity() {
 
         Push.ensureChannel(this)
         registerPushMethods()
+        ble.register()
         handlePushIntent(intent)   // 알림을 눌러 앱이 처음 열린 경우
 
         // 앱 화면은 서버(BuildConfig.WEB_APP_URL)에서 받는다
@@ -66,12 +64,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        Push.bridge = bridge
+        MoidaBridge.active = bridge
+        // 백그라운드에서 위젯 토큰이 거절됐으면 웹에 알려 새로 받게 한다
+        if (WidgetFeed.get(this).consumeInvalid()) bridge.emit("widgets.tokenInvalid")
     }
 
     override fun onStop() {
-        if (Push.bridge === bridge) Push.bridge = null
+        if (MoidaBridge.active === bridge) MoidaBridge.active = null
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        ble.release()   // 키링 연결 자체는 KeyringService가 계속 붙잡고 있다
+        super.onDestroy()
     }
 
     private fun handlePushIntent(intent: Intent?) {
@@ -83,25 +88,17 @@ class MainActivity : ComponentActivity() {
 
     /** docs/BRIDGE.md §3 */
     private fun registerPushMethods() {
-        bridge.handle("push.requestPermission") { _, reply ->
+        bridge.handleAsync("push.requestPermission", lifecycleScope) {
             when {
-                !Push.firebaseReady(this) -> reply.ok(JSONObject().put("status", "unavailable"))
-                Push.needsPermission(this) -> {
-                    waitingPermission.add(reply)
-                    if (waitingPermission.size == 1) permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                !Push.firebaseReady(this) -> JSONObject().put("status", "unavailable")
+                else -> {
+                    if (Push.needsPermission(this)) permissions.request(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                    JSONObject().put("status", Push.permissionStatus(this))
                 }
-                else -> reply.ok(JSONObject().put("status", Push.permissionStatus(this)))
             }
         }
-        bridge.handle("push.getToken") { _, reply ->
-            if (!Push.firebaseReady(this)) {
-                reply.ok(JSONObject().put("token", JSONObject.NULL))
-                return@handle
-            }
-            Push.token { r ->
-                r.onSuccess { reply.ok(JSONObject().put("token", it ?: JSONObject.NULL)) }
-                r.onFailure { reply.fail("TOKEN_FAILED", it.message) }
-            }
+        bridge.handleAsync("push.getToken", lifecycleScope) {
+            JSONObject().put("token", if (Push.firebaseReady(this)) Push.token() ?: JSONObject.NULL else JSONObject.NULL)
         }
     }
 }

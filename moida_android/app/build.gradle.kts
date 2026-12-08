@@ -72,7 +72,10 @@ dependencies {
     implementation(libs.androidx.webkit)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    // Firebase가 끌고 오는 옛 Fragment(1.1)는 권한 요청(registerForActivityResult)과 맞지 않는다 → 새 버전으로 고정
+    implementation(libs.androidx.fragment)
     testImplementation(libs.junit)
+    testImplementation(libs.org.json)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

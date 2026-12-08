@@ -7,6 +7,19 @@
     <!-- 공지 푸시 알림 (Android 13+는 실행 중에 물어본다: 웹이 push.requestPermission을 부를 때) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- 키링 BLE 연결 (ble/KeyringLink.kt). Android 12+: 근처 기기 권한(위치 아님) -->
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Android 11 이하: 예전 블루투스 권한 + BLE 검색에 위치 권한 필요 -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <!-- 앱이 백그라운드여도 키링 연결 유지 (ble/KeyringService.kt) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -30,6 +43,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 키링 연결 유지 (foreground service, connectedDevice) -->
+        <service
+            android:name=".ble.KeyringService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
 
         <!-- 푸시(FCM). app/google-services.json이 없으면 등록돼 있어도 아무것도 받지 않는다 -->
         <service

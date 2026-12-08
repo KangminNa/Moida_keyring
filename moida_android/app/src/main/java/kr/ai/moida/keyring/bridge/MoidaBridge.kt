@@ -5,6 +5,9 @@ import android.util.Log
 import android.webkit.WebView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 private const val TAG = "MoidaBridge"
@@ -27,6 +30,9 @@ class Reply internal constructor(private val send: (JSONObject) -> Unit) {
 }
 
 typealias Handler = (params: JSONObject, reply: Reply) -> Unit
+
+/** 메서드 실패: code는 웹이 사용자 문구로 바꾼다 (docs/BRIDGE.md 오류 코드) */
+open class BridgeException(val code: String, message: String? = null) : Exception(message ?: code)
 
 /**
  * 웹 ↔ 네이티브 브릿지 (네이티브 쪽). 약속은 docs/BRIDGE.md, JS 쪽은 moida_web/front/src/core/bridge/native.ts.
@@ -58,6 +64,26 @@ class MoidaBridge(private val trustedOrigins: Set<String>) {
     /** 메서드 등록. handler는 메인 스레드에서 불린다 */
     fun handle(method: String, handler: Handler) {
         handlers[method] = handler
+    }
+
+    /**
+     * 코루틴 메서드 등록: 돌려준 JSON이 결과, BridgeException을 던지면 그 code로 실패, 다른 예외는 NATIVE_ERROR.
+     * scope는 보통 Activity의 lifecycleScope (화면이 없어지면 함께 취소된다)
+     */
+    fun handleAsync(method: String, scope: CoroutineScope, block: suspend (params: JSONObject) -> JSONObject) {
+        handle(method) { params, reply ->
+            scope.launch {
+                try {
+                    reply.ok(block(params))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: BridgeException) {
+                    reply.fail(e.code, e.message)
+                } catch (e: Exception) {
+                    reply.fail("NATIVE_ERROR", e.message)
+                }
+            }
+        }
     }
 
     /** WebView를 만든 직후, 첫 loadUrl 전에 부른다 */
@@ -131,6 +157,10 @@ class MoidaBridge(private val trustedOrigins: Set<String>) {
     }
 
     companion object {
+        /** 지금 화면에 떠 있는 앱의 브릿지 (MainActivity onStart~onStop). 없으면 앱이 백그라운드이거나 꺼져 있다 */
+        @Volatile
+        var active: MoidaBridge? = null
+
         /** "https://keyring.moida.ai.kr/path" → "https://keyring.moida.ai.kr" */
         fun originOf(url: String): String? {
             val u = Uri.parse(url)

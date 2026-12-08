@@ -1,5 +1,9 @@
 package kr.ai.moida.keyring.push
 
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.suspendCoroutine
+import kr.ai.moida.keyring.bridge.BridgeException
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -17,7 +21,6 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import kr.ai.moida.keyring.MainActivity
 import kr.ai.moida.keyring.R
-import kr.ai.moida.keyring.bridge.MoidaBridge
 import org.json.JSONObject
 
 private const val TAG = "MoidaPush"
@@ -30,10 +33,6 @@ private const val TAG = "MoidaPush"
  */
 object Push {
     const val CHANNEL_ID = "moida_notices"
-
-    /** 지금 화면에 떠 있는 앱의 브릿지. 없으면 앱이 백그라운드이거나 꺼져 있다 */
-    @Volatile
-    var bridge: MoidaBridge? = null
 
     fun firebaseReady(context: Context): Boolean = FirebaseApp.getApps(context).isNotEmpty()
 
@@ -57,11 +56,11 @@ object Push {
     fun permissionStatus(context: Context): String =
         if (!needsPermission(context) && NotificationManagerCompat.from(context).areNotificationsEnabled()) "granted" else "denied"
 
-    /** FCM 토큰. 실패하면 null을 넘기지 않고 오류로 알린다 (서버의 기존 토큰을 지우지 않도록) */
-    fun token(onResult: (Result<String?>) -> Unit) {
+    /** FCM 토큰. 실패하면 null이 아니라 TOKEN_FAILED (서버의 기존 토큰을 지우지 않도록) */
+    suspend fun token(): String? = suspendCoroutine { c ->
         FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
-            if (task.isSuccessful) onResult(Result.success(task.result))
-            else onResult(Result.failure(task.exception ?: IllegalStateException("token failed")))
+            if (task.isSuccessful) c.resume(task.result)
+            else c.resumeWithException(BridgeException("TOKEN_FAILED", task.exception?.message))
         }
     }
 

@@ -3,6 +3,7 @@ package kr.ai.moida.keyring.push
 import android.util.Log
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import kr.ai.moida.keyring.bridge.MoidaBridge
 import org.json.JSONObject
 
 /**
@@ -15,12 +16,12 @@ class MoidaMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         Log.i("MoidaPush", "새 FCM 토큰")
         // 앱이 꺼져 있으면 다음에 켤 때 웹이 push.getToken으로 다시 받아 서버에 보낸다
-        Push.bridge?.emit("push.tokenRefresh", JSONObject().put("token", token))
+        MoidaBridge.active?.emit("push.tokenRefresh", JSONObject().put("token", token))
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
-        Push.bridge?.emit("push.received", Push.dataJson(data))
+        MoidaBridge.active?.emit("push.received", Push.dataJson(data))
         val title = message.notification?.title ?: data["title"] ?: return
         val body = message.notification?.body ?: data["body"] ?: ""
         val id = data["noticeId"]?.toIntOrNull() ?: (System.currentTimeMillis() and 0x7fffffff).toInt()
