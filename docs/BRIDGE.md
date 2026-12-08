@@ -73,7 +73,7 @@ WebView(front)와 네이티브(Android/iOS)가 주고받는 메시지 형식. JS
 2. 프로젝트 설정 > 서비스 계정 > **새 비공개 키 생성** → JSON 내용을 관리자 > 환경설정 > API 키 > `FCM_SERVICE_ACCOUNT`에 붙여 넣고 연결 테스트.
 3. 관리자 > 환경설정 > 푸시 > "푸시 보내기" 켜기 → 테스트 푸시로 확인.
 
-`google-services.json`(앱용, 공개돼도 됨)과 서비스 계정 키(서버용, **비밀**)는 다른 파일이다. 서비스 계정 키는 앱·저장소에 넣지 않는다.
+`google-services.json`(앱용)과 서비스 계정 키(서버용, **비밀**)는 다른 파일이다. 둘 다 저장소에 올리지 않는다 (`google-services.json`은 .gitignore). 빌드하는 컴퓨터마다 Firebase 콘솔(프로젝트 `moida-719c2`)에서 받아 `moida_android/app/`에 둔다.
 
 ## 7. iOS (나중에)
 
