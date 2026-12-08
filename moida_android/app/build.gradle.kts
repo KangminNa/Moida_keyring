@@ -3,14 +3,23 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Firebase(푸시): app/google-services.json이 있을 때만 켠다.
+// 없으면 빌드는 되고, 앱은 푸시를 "unavailable"로 알린다 (docs/BRIDGE.md §6).
+val hasFirebaseConfig = file("google-services.json").exists()
+if (hasFirebaseConfig) {
+    apply(plugin = "com.google.gms.google-services")
+} else {
+    logger.warn("app/google-services.json 없음: 푸시 없이 빌드합니다 (docs/BRIDGE.md §6)")
+}
+
 android {
-    namespace = "com.example.moida_android"
+    namespace = "kr.ai.moida.keyring"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.moida_android"
+        applicationId = "kr.ai.moida.keyring"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
@@ -61,6 +70,8 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.webkit)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

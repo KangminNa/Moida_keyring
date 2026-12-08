@@ -1,4 +1,6 @@
+#include <inttypes.h>
 #include <stdio.h>
+#include "driver/gpio.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -7,6 +9,7 @@
 
 #include "ble_link.h"
 #include "display.h"
+#include "identity.h"
 #include "protocol.h"
 #include "widget_store.h"
 
@@ -24,6 +27,72 @@
 #define TICK_MS        250  /* 화면 갱신 주기 (ALERT 반응 속도) */
 #define DEFAULT_DWELL  5    /* dwell_s가 0일 때 */
 
+/* 버튼: 개발 보드의 BOOT 버튼(GPIO0). 실제 키링 버튼을 달면 핀만 바꾼다.
+ *  - 짧게 누르기: 등록 대기 (새 폰 본딩 허용, ble_link.c)
+ *  - 10초 누르기: 공장 초기화 (claim secret 재생성 + 위젯·본딩 삭제) */
+#define BUTTON_GPIO        GPIO_NUM_0
+#define FACTORY_RESET_MS   10000
+
+static void button_init(void)
+{
+    gpio_config_t c = {
+        .pin_bit_mask = 1ULL << BUTTON_GPIO,
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+    };
+    gpio_config(&c);
+}
+
+/* 버튼 상태를 보고 처리한다. 화면을 직접 썼으면 true (이번 틱에는 위젯을 그리지 않음) */
+static bool handle_button(int64_t now_ms)
+{
+    static int64_t pressed_since = -1;
+    bool down = gpio_get_level(BUTTON_GPIO) == 0;
+    if (down) {
+        if (pressed_since < 0) {
+            pressed_since = now_ms;
+        }
+        int64_t held = now_ms - pressed_since;
+        if (held >= FACTORY_RESET_MS) {
+            display_message("FACTORY RESET", "Restarting...");
+            identity_factory_reset();      /* 재시작하므로 돌아오지 않음 */
+        }
+        if (held >= 2000) {
+            char l2[32];   /* 화면은 16칸, 넘치면 display가 자른다 */
+            snprintf(l2, sizeof(l2), "Hold %ds more", (int)((FACTORY_RESET_MS - held) / 1000) + 1);
+            display_message("Factory reset?", l2);
+            return true;
+        }
+        return false;
+    }
+    if (pressed_since >= 0) {
+        if (now_ms - pressed_since < 2000) {
+            ble_link_open_pairing();       /* 짧게 눌렀다 뗌 */
+        }
+        pressed_since = -1;
+    }
+    return false;
+}
+
+/* 등록 중 안내. 화면을 썼으면 true */
+static bool show_pairing(void)
+{
+    uint32_t code;
+    char l2[32];   /* 화면은 16칸, 넘치면 display가 자른다 */
+    if (ble_link_pair_code(&code)) {
+        snprintf(l2, sizeof(l2), "Code %06" PRIu32, code);
+        display_message("Check phone code", l2);
+        return true;
+    }
+    int left = ble_link_pairing_seconds_left();
+    if (left > 0) {
+        snprintf(l2, sizeof(l2), "%s %3ds", identity_serial(), left);
+        display_message("Pairing ready", l2);
+        return true;
+    }
+    return false;
+}
+
 static void init_nvs(void)
 {
     esp_err_t err = nvs_flash_init();
@@ -38,8 +107,10 @@ void app_main(void)
 {
     init_nvs();                 /* BLE 스택과 위젯 저장소가 모두 NVS를 씀 */
     widget_store_init();
+    identity_init();            /* 광고(serial 뒷자리)에 쓰므로 BLE보다 먼저 */
     display_init();
     display_idle(false);
+    button_init();
     ble_link_init();
 
 #if ENABLE_WIFI_SETUP
@@ -54,7 +125,9 @@ void app_main(void)
         uint32_t now = protocol_now();
         int64_t now_ms = esp_timer_get_time() / 1000;
 
-        if (widget_store_get_alert(&w)) {
+        if (handle_button(now_ms) || show_pairing()) {
+            /* 버튼·등록 안내가 화면을 차지함 */
+        } else if (widget_store_get_alert(&w)) {
             display_render(&w, now);
         } else {
             /* 현재 위젯이 사라졌거나(삭제·만료) 표시 시간이 지났으면 다음 위젯으로 */

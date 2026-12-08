@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 상태 표시줄 알림 아이콘: 흰색 한 가지 색만 (안드로이드가 색을 입힌다). 키링 고리 + 몸체 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2a4,4 0,1 1,0 8a4,4 0,1 1,0 -8zM12,4a2,2 0,1 0,0 4a2,2 0,1 0,0 -4zM8,11h8a2,2 0,0 1,2 2v7a2,2 0,0 1,-2 2h-8a2,2 0,0 1,-2 -2v-7a2,2 0,0 1,2 -2zM9,14v2h6v-2z" />
+</vector>

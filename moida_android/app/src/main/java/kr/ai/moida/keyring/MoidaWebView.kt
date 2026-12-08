@@ -1,8 +1,9 @@
-package com.example.moida_android
+package kr.ai.moida.keyring
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import android.webkit.WebChromeClient
@@ -14,6 +15,7 @@ import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import kr.ai.moida.keyring.bridge.MoidaBridge
 
 private const val TAG = "MoidaWebView"
 
@@ -25,11 +27,13 @@ private const val TAG = "MoidaWebView"
  * 릴리스 빌드: WEB_DEV_URL이 비어 있으므로 항상 WEB_APP_URL.
  * 서버에 연결하지 못하면 다시 시도 버튼이 있는 안내 화면을 보여 준다.
  *
+ * 웹 ↔ 네이티브 브릿지(푸시 등)는 앱 화면 주소에서만 열린다 (MoidaBridge).
+ *
  * 주의: localStorage는 주소(origin)별로 따로 저장되므로 개발 서버와 운영 서버의 설치 목록은 서로 다르다.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun MoidaWebView(modifier: Modifier = Modifier) {
+fun MoidaWebView(bridge: MoidaBridge, modifier: Modifier = Modifier) {
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -46,7 +50,14 @@ fun MoidaWebView(modifier: Modifier = Modifier) {
                 settings.allowContentAccess = false
                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
+                // loadUrl 전에 붙여야 첫 페이지부터 window.MoidaAndroid가 있다
+                bridge.attach(this)
+
                 webViewClient = object : WebViewClient() {
+                    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                        bridge.onPageStarted()
+                    }
+
                     /** 앱 화면 주소 안에서만 이동하고, 바깥 링크(약관 등)는 브라우저로 연다 */
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         val host = request.url.host
@@ -85,7 +96,10 @@ fun MoidaWebView(modifier: Modifier = Modifier) {
                 loadUrl(start)
             }
         },
-        onRelease = { it.destroy() },
+        onRelease = {
+            bridge.detach()
+            it.destroy()
+        },
     )
 }
 

@@ -1,4 +1,4 @@
-package com.example.moida_android
+package kr.ai.moida.keyring
 
 import org.junit.Test
 

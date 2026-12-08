@@ -12,7 +12,7 @@ WebView(front)와 네이티브(Android/iOS)가 주고받는 메시지 형식. JS
 
 - `$json`은 JSON 객체 그대로 넣는다 (문자열로 감싸도 JS가 처리함).
 - `@JavascriptInterface`는 UI 스레드가 아닌 곳에서 불린다. `evaluateJavascript`는 **메인 스레드에서** 부른다.
-- JS 객체 이름 `MoidaAndroid`가 있으면 JS는 "네이티브 앱"으로 판단한다. **신뢰하는 주소(appassets / 개발 localhost)를 띄울 때만** `addJavascriptInterface`를 붙인다.
+- JS 객체 이름 `MoidaAndroid`가 있으면 JS는 "네이티브 앱"으로 판단한다. **신뢰하는 주소(앱 화면 주소 / 개발 서버)에만** 넣는다. Android는 `WebViewCompat.addWebMessageListener`(허용 origin 지정)를 쓴다.
 
 ## 2. 메시지
 
@@ -63,11 +63,15 @@ WebView(front)와 네이티브(Android/iOS)가 주고받는 메시지 형식. JS
 
 ## 6. Android 준비
 
-1. Firebase 콘솔에서 Android 앱 등록 → **패키지 이름**(지금 `com.example.moida_android` — 실제 이름으로 바꾼 뒤 등록) → `google-services.json`을 `Moida_Android/app/`에.
-2. `com.google.gms.google-services` 플러그인, `firebase-messaging` 의존성.
-3. 매니페스트: `POST_NOTIFICATIONS` 권한, `FirebaseMessagingService` 서비스(`com.google.firebase.MESSAGING_EVENT`).
-4. Firebase 콘솔 > 프로젝트 설정 > 서비스 계정 > **새 비공개 키 생성** → JSON 내용을 관리자 > 환경설정 > API 키 > `FCM_SERVICE_ACCOUNT`에 붙여 넣고 연결 테스트.
-5. 관리자 > 환경설정 > 푸시 > "푸시 보내기" 켜기 → 테스트 푸시로 확인.
+코드는 되어 있다 (`moida_android/app/src/main/java/kr/ai/moida/keyring/`):
+`bridge/MoidaBridge.kt`(통로), `push/Push.kt`(채널·권한·토큰), `push/MoidaMessagingService.kt`(수신), `MainActivity.kt`(메서드 등록·알림 눌러 열기).
+`window.MoidaAndroid`는 앱 화면 주소(`WEB_APP_URL`, 디버그면 `WEB_DEV_URL`)의 메인 프레임에만 들어간다 (`WebViewCompat.addWebMessageListener`).
+
+남은 일 (Firebase 콘솔):
+1. Android 앱 등록 → 패키지 이름 **`kr.ai.moida.keyring`** → `google-services.json`을 `moida_android/app/`에 넣는다.
+   없으면 빌드는 되지만 푸시는 `unavailable`이다 (빌드 로그에 경고).
+2. 프로젝트 설정 > 서비스 계정 > **새 비공개 키 생성** → JSON 내용을 관리자 > 환경설정 > API 키 > `FCM_SERVICE_ACCOUNT`에 붙여 넣고 연결 테스트.
+3. 관리자 > 환경설정 > 푸시 > "푸시 보내기" 켜기 → 테스트 푸시로 확인.
 
 `google-services.json`(앱용, 공개돼도 됨)과 서비스 계정 키(서버용, **비밀**)는 다른 파일이다. 서비스 계정 키는 앱·저장소에 넣지 않는다.
 

@@ -148,22 +148,30 @@ R2 권한 ───────────▶ ble.requestPermission
 R3 찾기 ───────────▶ ble.scan ◀──────────── 광고 "MOIDA-KEY" + serial 뒷자리
 R4 연결 ───────────▶ ble.connect + 본딩 ◀──▶ 화면에 확인 숫자 (Numeric Comparison)
    숫자 일치 확인
-   ────────────────▶ ble.send(IDENTIFY) ───▶ serial, hw, fw, display, claim secret
+   ────────────────▶ IDENTITY 특성 읽기 ────▶ serial, hw, fw, display, claim secret (보안 연결일 때만)
    POST /keyrings/claim ───────────────────────────────────────────────────▶ §3 판단
    ◀───────────────────────────────────────────────────────────────────── 토큰, restored
 R5/R6 → 홈: TIME_SYNC + 위젯 전송 ───────▶
 ```
 
-### 4.1 펌웨어에 필요한 것 (나중에)
-- 광고 데이터에 serial 뒷자리.
-- BLE 보안 연결(Numeric Comparison) — 키링 화면에 확인 숫자 표시.
-- `IDENTIFY`(앱→키링) / `IDENTITY`(키링→앱) 메시지: serial, 모델, 펌웨어 버전, 화면 종류, claim secret(보안 연결일 때만).
-- 공장 초기화(버튼 10초): 위젯·본딩 정보 삭제, claim secret 재생성.
+### 4.1 펌웨어 (구현: `hardware/main/identity.c`, `ble_link.c`)
+- **serial** = `MK1-` + 칩 MAC 뒤 3바이트 (칩마다 고정). 광고 제조사 데이터에 뒷자리 6글자.
+- **claim secret** = 32바이트 난수(base64url), 처음 켤 때 만들어 NVS에 저장.
+- **보안 연결:** LE Secure Connections + 숫자 확인(Numeric Comparison) + 본딩(NVS에 저장).
+  - 확인 숫자는 키링 화면에 표시한다. 화면이 없으면 시리얼 로그 `PAIRING CODE 123456`.
+  - 키링에는 아직 확인 버튼이 없어 키링 쪽은 자동으로 "같음"을 보낸다. 비교와 확인은 폰에서 한다.
+- **IDENTITY 특성**(읽기, 암호화·인증 필요)으로 serial·모델·펌웨어 버전·화면 종류·claim secret을 준다. 보안 연결이 아니면 스택이 거절한다.
+- **새 폰 본딩은 "등록 대기" 중에만 받는다.** 근처의 남이 몰래 본딩해 secret을 읽어 가지 못하게 하기 위해서다.
+  - 본딩된 폰이 없으면(처음, 공장 초기화 뒤) 항상 받는다.
+  - 그 밖에는 **버튼을 짧게 누르면 120초** 동안 받는다 (폰 교체). 본딩이 끝나면 대기도 끝난다.
+  - 이미 본딩된 폰은 언제든 다시 연결된다.
+- **공장 초기화:** 버튼을 10초 누른다 → claim secret 재생성, 위젯·본딩 삭제, 재시작. 2초가 지나면 화면에 남은 시간이 나온다.
+- 버튼은 지금 개발 보드의 BOOT 버튼(GPIO0)이다.
 
 ### 4.2 웹 개발 단계
 - **가상 키링이 serial·claim secret을 흉내** 낸다. 브라우저마다 고정값(localStorage), 개발자 옵션의 "가상 키링 공장 초기화"로 새 secret.
 - 숫자 확인 화면도 가상 키링 화면(미리보기)에 숫자를 띄워 같은 흐름으로 확인.
-- 실제 키링은 Chrome Web Bluetooth(펌웨어 준비 후) → 앱에서는 브릿지.
+- 실제 키링: Chrome Web Bluetooth는 IDENTITY 특성을 읽으면 OS가 숫자 확인을 띄운다 (앱 구현 예정) → 앱에서는 브릿지.
 
 ### 4.3 브릿지 규격 (네이티브 직접 구현 — 약속만 정함)
 

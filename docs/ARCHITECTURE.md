@@ -134,8 +134,13 @@ JS 구현: `moida_web/front/src/core/functions/` (정의서 타입·템플릿·�
 | 서비스 | `4d4f4944-4100-4b45-5900-000000000000` | |
 | RX (앱 → 기기) | `4d4f4944-4100-4b45-5900-000000000001` | Write, Write Without Response |
 | TX (기기 → 앱) | `4d4f4944-4100-4b45-5900-000000000002` | Notify |
+| IDENTITY (등록 정보) | `4d4f4944-4100-4b45-5900-000000000003` | Read — **암호화 + 인증(MITM) 필요**. 읽으려 하면 폰 OS가 보안 연결(숫자 확인)을 시작한다 |
 
-기기 이름: `MOIDA-KEY`. 모든 정수는 little-endian.
+기기 이름: `MOIDA-KEY`. 광고의 제조사 데이터(회사 ID `0xFFFF`) 뒤 6바이트 = serial 뒷자리(ASCII). 모든 정수는 little-endian.
+
+IDENTITY 값(UTF-8 JSON, 앱의 `DeviceIdentity`와 같은 이름):
+`{"serial":"MK1-D5073C","claimSecret":"<base64url 43자>","hwModel":"esp32-lcd1602","fwVersion":"0.2.0","display":"lcd1602"}`
+등록 규칙(본딩 허용 시점·공장 초기화)은 [APP_DESIGN.md](APP_DESIGN.md) §4.1.
 
 ### 5.2 분할 전송 (프레임)
 

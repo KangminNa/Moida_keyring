@@ -17,3 +17,6 @@ void display_render(const widget_t *w, uint32_t now);
 
 /* 표시할 위젯이 없을 때 */
 void display_idle(bool connected);
+
+/* 두 줄 안내 (등록 숫자, 공장 초기화 등). 위젯보다 앞에 보여 준다 */
+void display_message(const char *line1, const char *line2);

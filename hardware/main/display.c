@@ -146,3 +146,11 @@ void display_idle(bool connected)
     make_line(lines[1], connected ? "Connected" : "Waiting phone...", NULL);
     flush(lines);
 }
+
+void display_message(const char *line1, const char *line2)
+{
+    char lines[LCD_ROWS][LCD_COLS + 1];
+    make_line(lines[0], line1, NULL);
+    make_line(lines[1], line2, NULL);
+    flush(lines);
+}

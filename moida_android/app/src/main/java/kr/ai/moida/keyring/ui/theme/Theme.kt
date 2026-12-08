@@ -1,4 +1,4 @@
-package com.example.moida_android.ui.theme
+package kr.ai.moida.keyring.ui.theme
 
 import android.app.Activity
 import android.os.Build

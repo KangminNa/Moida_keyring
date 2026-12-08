@@ -6,3 +6,6 @@ CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=517
 
 # BLE + (선택) Wi-Fi 코드가 1MB 기본 앱 파티션을 넘을 수 있어 큰 단일 앱 파티션 사용
 CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+
+# 키링 등록: 본딩 정보를 NVS에 저장 (재부팅해도 등록한 폰과 다시 숫자 확인 없이 연결)
+CONFIG_BT_NIMBLE_NVS_PERSIST=y

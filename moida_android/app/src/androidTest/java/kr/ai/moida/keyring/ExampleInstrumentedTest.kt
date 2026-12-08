@@ -1,4 +1,4 @@
-package com.example.moida_android
+package kr.ai.moida.keyring
 
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,6 +19,6 @@ class ExampleInstrumentedTest {
     fun useAppContext() {
         // Context of the app under test.
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals("com.example.moida_android", appContext.packageName)
+        assertEquals("kr.ai.moida.keyring", appContext.packageName)
     }
 }
