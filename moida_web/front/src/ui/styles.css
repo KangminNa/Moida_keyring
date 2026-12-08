@@ -250,3 +250,68 @@ details.card summary { cursor: pointer; font-weight: 600; }
 
 /* 점 없는 목록 */
 .plain { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+
+/* ---- 움직임 ----
+ * 화면이 바뀌면 내용이 아래에서 살짝 올라오고, 목록은 차례로 나타난다. 누르면 살짝 눌린다.
+ * 휴대폰의 "동작 줄이기" 설정이 켜져 있으면 모두 끈다 (맨 아래). */
+@keyframes enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes ping { 0% { transform: scale(0.6); opacity: 0.7; } 100% { transform: scale(1.8); opacity: 0; } }
+@keyframes bob { 50% { transform: translateY(-3px); } }
+
+.screen > * { animation: enter 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.screen > :nth-child(2) { animation-delay: 0.03s; }
+.screen > :nth-child(3) { animation-delay: 0.06s; }
+.screen > :nth-child(4) { animation-delay: 0.09s; }
+.screen > :nth-child(5) { animation-delay: 0.12s; }
+.screen > :nth-child(n + 6) { animation-delay: 0.15s; }
+
+.cards > li { animation: enter 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.cards > li:nth-child(2) { animation-delay: 0.04s; }
+.cards > li:nth-child(3) { animation-delay: 0.08s; }
+.cards > li:nth-child(4) { animation-delay: 0.12s; }
+.cards > li:nth-child(n + 5) { animation-delay: 0.16s; }
+
+.btn, .seg button, .back { transition: transform 0.12s, background-color 0.15s, border-color 0.15s, opacity 0.15s; }
+.btn:not(:disabled):active, .seg button:active { transform: scale(0.97); }
+.card { transition: transform 0.12s, border-color 0.15s; }
+.card:has(.card-main:not(:disabled):active) { transform: scale(0.985); }
+@media (hover: hover) {
+  .card:has(.card-main:not(:disabled)):hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+}
+.steps li { transition: border-color 0.3s, color 0.3s; }
+.code-big { animation: pop 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+
+/* 기다리는 중 */
+.spinner {
+  display: inline-block; width: 14px; height: 14px; vertical-align: -2px;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+.waiting { display: flex; align-items: center; gap: 8px; }
+
+/* 키링 찾기: 퍼져 나가는 신호 (찾는 중이면 빨라진다) */
+.radar { position: relative; width: 160px; height: 160px; margin: 4px auto 0; display: grid; place-items: center; }
+.radar span {
+  position: absolute; inset: 30%; border-radius: 50%; border: 2px solid var(--accent); opacity: 0;
+  animation: ping 2.4s ease-out infinite;
+}
+.radar span:nth-child(2) { animation-delay: 0.8s; }
+.radar span:nth-child(3) { animation-delay: 1.6s; }
+.radar.on span { animation-duration: 1.2s; }
+.radar.on span:nth-child(2) { animation-delay: 0.4s; }
+.radar.on span:nth-child(3) { animation-delay: 0.8s; }
+.radar i {
+  position: relative; font-style: normal; font-size: 28px; width: 64px; height: 64px; display: grid; place-items: center;
+  border-radius: 50%; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+}
+
+/* 숫자 확인 (실제 키링: 폰 OS 창) */
+.pair-hint { display: flex; gap: 12px; align-items: center; }
+.pair-hint .lead { margin: 0; }
+.pair-icon { font-size: 28px; animation: bob 2s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

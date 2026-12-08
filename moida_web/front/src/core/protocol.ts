@@ -7,6 +7,8 @@ const uuid = (n: number) => `4d4f4944-4100-4b45-5900-00000000000${n}`;
 export const SERVICE_UUID = uuid(0);
 export const RX_UUID = uuid(1);
 export const TX_UUID = uuid(2);
+/** 등록 정보(serial·claim secret JSON). 보안 연결(숫자 확인)이 된 뒤에만 읽힌다 */
+export const IDENTITY_UUID = uuid(3);
 export const DEVICE_NAME = 'MOIDA-KEY';
 export const PROTO_VERSION = 1;
 

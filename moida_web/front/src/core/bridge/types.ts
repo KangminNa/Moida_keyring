@@ -22,9 +22,12 @@ export interface DeviceLink {
   onChange(cb: () => void): () => void;
 
   // ---- 키링 등록 (docs/APP_DESIGN.md §4). 지원하지 않는 연결은 구현하지 않는다 ----
-  /** 보안 연결 확인 숫자를 키링 화면에 띄우고 그 숫자를 돌려준다 (BLE Numeric Comparison) */
-  startPairing?(): Promise<string>;
-  /** 사용자가 숫자가 같다고 확인한 뒤: 키링 정보 + claim secret을 읽는다 */
+  /**
+   * 등록 준비. 확인 숫자를 키링 화면에 띄우고 그 숫자를 돌려준다 (BLE Numeric Comparison).
+   * null = 앱은 숫자를 알 수 없고 폰 OS가 숫자 확인 창을 띄운다 (Web Bluetooth: identify()에서)
+   */
+  startPairing?(): Promise<string | null>;
+  /** 사용자가 숫자가 같다고 확인한 뒤(또는 OS 창에서 확인하는 동안): 키링 정보 + claim secret을 읽는다 */
   identify?(): Promise<DeviceIdentity>;
   /** 확인 숫자 화면을 닫는다 */
   endPairing?(): Promise<void>;
@@ -38,3 +41,6 @@ export interface DeviceIdentity {
   fwVersion: string;
   display: string;
 }
+
+/** 등록(보안 연결·IDENTITY)을 지원하지 않는 키링·연결 */
+export const PAIRING_UNSUPPORTED = '이 키링은 아직 앱 등록을 지원하지 않습니다 (펌웨어 업데이트 필요). 지금은 가상 키링으로 등록할 수 있습니다.';

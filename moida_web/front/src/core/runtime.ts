@@ -6,6 +6,7 @@
 import type { AdapterClient } from './adapters/types';
 import { VirtualLink } from './bridge/virtual';
 import { WebBluetoothLink, webBluetoothAvailable } from './bridge/webBluetooth';
+import { PAIRING_UNSUPPORTED } from './bridge/types';
 import type { DeviceIdentity, DeviceLink, LinkKind, LinkState } from './bridge/types';
 import { VirtualIdentity } from './bridge/virtualIdentity';
 import { KeyringEmulator } from './emulator';
@@ -74,8 +75,8 @@ export interface KeyRuntime {
   preview(functionId: string, settings: Record<string, string>): Promise<PreviewResult>;
 
   // ---- 키링 등록 (연결된 키링과) ----
-  /** 키링 화면에 확인 숫자를 띄우고 그 숫자를 돌려준다. 이 연결이 등록을 지원하지 않으면 오류 */
-  startPairing(): Promise<string>;
+  /** 키링 화면에 확인 숫자를 띄우고 그 숫자를 돌려준다 (null = 폰 OS가 숫자 확인 창을 띄움). 이 연결이 등록을 지원하지 않으면 오류 */
+  startPairing(): Promise<string | null>;
   /** 숫자 확인 후: 키링 정보 + claim secret */
   identifyDevice(): Promise<DeviceIdentity>;
   endPairing(): Promise<void>;
@@ -85,7 +86,7 @@ export interface KeyRuntime {
   factoryResetVirtualKeyring(): DeviceIdentity;
 }
 
-export const PAIRING_UNSUPPORTED = '이 키링은 아직 앱 등록을 지원하지 않습니다 (펌웨어 업데이트 필요). 지금은 가상 키링으로 등록할 수 있습니다.';
+export { PAIRING_UNSUPPORTED } from './bridge/types';
 
 export function withDefaults(def: FunctionDefinition, settings: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
@@ -301,7 +302,7 @@ export class WebRuntime implements KeyRuntime {
     return this.link;
   }
 
-  async startPairing(): Promise<string> {
+  async startPairing(): Promise<string | null> {
     const link = this.requireLink();
     if (!link.startPairing) throw new Error(PAIRING_UNSUPPORTED);
     return link.startPairing();

@@ -114,7 +114,7 @@ export function PrepareScreen({ s, app }: { s: Services; app: AppState }) {
           <li className="card">
             <button className="card-main" onClick={() => choose('web-bluetooth')}>
               <span className="card-title">Bluetooth 키링</span>
-              <span className="card-sub">실제 키링. 펌웨어가 등록을 지원해야 합니다.</span>
+              <span className="card-sub">실제 키링. 휴대폰 블루투스로 연결합니다.</span>
             </button>
           </li>
         )}
@@ -127,7 +127,13 @@ export function PrepareScreen({ s, app }: { s: Services; app: AppState }) {
           </li>
         )}
       </ul>
-      {!webBluetoothAvailable() && <p className="muted small">이 환경은 Bluetooth 연결을 지원하지 않습니다 (앱에서는 네이티브 연결로 대체 예정).</p>}
+      {!webBluetoothAvailable() && (
+        <p className="muted small">
+          {s.platform === 'android' || s.platform === 'ios'
+            ? '앱에서 실제 키링을 연결하는 기능은 준비 중이에요. 지금은 휴대폰 Chrome 브라우저에서 등록할 수 있어요.'
+            : '이 브라우저는 Bluetooth 연결을 지원하지 않아요. Chrome(PC·Android)에서 열어 주세요.'}
+        </p>
+      )}
     </Shell>
   );
 }
@@ -172,7 +178,11 @@ export function ScanScreen({ s, app }: { s: Services; app: AppState }) {
         </ul>
       ) : (
         <>
-          <p className="muted">버튼을 누르면 주변 키링 목록이 뜹니다. <strong>MOIDA-KEY</strong>를 고르세요.</p>
+          <div className={`radar${busy ? ' on' : ''}`} aria-hidden="true">
+            <span /><span /><span />
+            <i>🔑</i>
+          </div>
+          <p className="muted center">버튼을 누르면 주변 키링 목록이 떠요. <strong>MOIDA-KEY</strong>를 고르세요.</p>
           <button className="btn btn-primary btn-block" onClick={connect} disabled={busy}>{busy ? '찾는 중…' : '주변 키링 찾기'}</button>
         </>
       )}
@@ -184,7 +194,8 @@ export function ScanScreen({ s, app }: { s: Services; app: AppState }) {
 // ---------------------------------------------------------------- R4 숫자 확인 → 서버 등록
 
 export function ConfirmScreen({ s, app }: { s: Services; app: AppState }) {
-  const [code, setCode] = useState<string | null>(null);
+  // undefined = 준비 중, null = 폰 OS가 숫자 확인 창을 띄움(실제 키링), 문자열 = 앱이 숫자를 보여 줌(가상 키링)
+  const [code, setCode] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const link = useSyncExternalStore(s.runtime.subscribe, () => s.runtime.getSnapshot().link);
@@ -258,7 +269,26 @@ export function ConfirmScreen({ s, app }: { s: Services; app: AppState }) {
           <p className="muted small">숫자가 같아야 다른 사람의 키링에 잘못 연결되지 않습니다.</p>
         </>
       )}
-      {!code && !error && <p className="muted">키링에 숫자를 띄우는 중…</p>}
+      {code === null && (
+        <>
+          <div className="pair-hint">
+            <span className="pair-icon" aria-hidden="true">🔐</span>
+            <p className="lead">‘등록 시작’을 누르면 휴대폰에 <strong>블루투스 연결 요청</strong> 창이 떠요.</p>
+          </div>
+          <ol className="howto">
+            <li>창에 나온 6자리 숫자가 <strong>키링 화면의 숫자</strong>와 같은지 확인하세요.</li>
+            <li>같으면 창에서 <strong>연결(페어링)</strong>을 누르세요.</li>
+          </ol>
+          <button className="btn btn-primary btn-block" disabled={busy} onClick={confirm}>
+            {busy ? <><span className="spinner" aria-hidden="true" /> 휴대폰에서 확인해 주세요…</> : '등록 시작'}
+          </button>
+          <button className="btn btn-ghost btn-block" disabled={busy} onClick={mismatch}>취소</button>
+          <p className="muted small">숫자가 다르면 연결하지 마세요. 다른 사람의 키링일 수 있어요. (화면 없는 개발 보드는 시리얼 로그의 PAIRING CODE)</p>
+        </>
+      )}
+      {code === undefined && !error && (
+        <p className="muted waiting"><span className="spinner" aria-hidden="true" /> 키링을 준비하는 중…</p>
+      )}
       {error && <p className="is-error">{error}</p>}
     </Shell>
   );
