@@ -78,8 +78,8 @@ export function ReplacedScreen({ code }: { code: string }) {
 
 export function Center({ title, body, action, logo }: { title: string; body?: string; action?: ReactNode; logo?: boolean }) {
   return (
-    <main className="screen center-screen">
-      {logo && <Logo size={72} />}
+    <main className={`center-screen${logo ? ' splash' : ''}`}>
+      <Logo size={logo ? 72 : 48} />
       <h1>{title}</h1>
       {body && <p className="muted pre">{body}</p>}
       {action && <div className="col-actions">{action}</div>}

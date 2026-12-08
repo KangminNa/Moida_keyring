@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { CATALOG } from '@moida/shared';
 import { CATEGORY_LABEL, type Category } from '@moida/shared';
+import { FunctionIcon, Icon } from './Icon';
+import { Group, Page, Row } from './Page';
 
 interface Props {
   onBack: () => void;
@@ -17,36 +19,38 @@ export function CatalogScreen({ onBack, onPick }: Props) {
   }, [q]);
 
   return (
-    <main className="screen">
-      <header className="topbar">
-        <button className="back" onClick={onBack} aria-label="뒤로">‹</button>
-        <h1>기능 추가</h1>
-      </header>
-
-      <input className="search" type="search" placeholder="기능 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+    <Page grouped onBack={onBack} title="어떤 정보를 띄울까요?">
+      <label className="search-box">
+        <Icon name="search" size={20} />
+        <input className="search" type="search" placeholder="버스, 날씨, 디데이…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="정보 검색" />
+      </label>
 
       {ORDER.map((cat) => {
         const items = list.filter((d) => d.category === cat);
         if (items.length === 0) return null;
         return (
-          <section key={cat}>
-            <h2 className="cat">{CATEGORY_LABEL[cat]}</h2>
-            <ul className="cards">
-              {items.map((d) => (
-                <li key={d.id} className={`card ${d.comingSoon ? 'card-off' : ''}`}>
-                  <button className="card-main" disabled={!!d.comingSoon} onClick={() => onPick(d.id)}>
-                    <span className="card-title">{d.name}</span>
-                    <span className="card-sub">{d.description}</span>
-                    {d.comingSoon && <span className="badge">준비 중 · {d.comingSoon}</span>}
-                  </button>
-                  {!d.comingSoon && <span className="chev">›</span>}
-                </li>
-              ))}
-            </ul>
-          </section>
+          <Group key={cat} title={CATEGORY_LABEL[cat]}>
+            {items.map((d) => (
+              <Row
+                key={d.id}
+                icon={<FunctionIcon functionId={d.id} />}
+                title={d.name}
+                sub={d.description}
+                meta={d.comingSoon ? <span className="tag tag-warn">준비 중</span> : undefined}
+                onClick={() => onPick(d.id)}
+                disabled={!!d.comingSoon}
+                className={d.comingSoon ? 'row-off' : ''}
+              />
+            ))}
+          </Group>
         );
       })}
-      {list.length === 0 && <p className="empty">검색 결과가 없습니다.</p>}
-    </main>
+      {list.length === 0 && (
+        <div className="empty-state">
+          <strong>‘{q}’에 맞는 정보가 없어요</strong>
+          <p>다른 말로 찾아보거나, ‘직접 만들기’에서 원하는 문구를 띄워 보세요.</p>
+        </div>
+      )}
+    </Page>
   );
 }

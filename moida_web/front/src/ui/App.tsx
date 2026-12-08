@@ -16,8 +16,9 @@ import {
 } from './register/RegisterScreens';
 import { InquiryMineScreen, InquiryNewScreen } from './inquiry/InquiryScreens';
 import { NoticeScreen } from './NoticeScreen';
+import { SettingsScreen } from './SettingsScreen';
 import { back, go, useRoute } from './router';
-import { LAST_LINK_KEY, type AppState, type RegisterFlow, type Services } from './services';
+import type { AppState, RegisterFlow, Services } from './services';
 
 /** 등록(로그인) 없이 볼 수 있는 화면 */
 const OPEN = new Set(['start', 'welcome', 'register', 'replaced']);
@@ -101,18 +102,10 @@ export function App({ s }: { s: Services }) {
     );
   }
 
+  if (section === 'settings') return <SettingsScreen s={s} unread={notice.unread} />;
+
   // 홈
   const stored = s.session.get();
-  const unregister = async () => {
-    if (!confirm('이 폰에서 키링 등록을 해제할까요? 설정은 서버에 남아 있어 다시 등록하면 돌아옵니다.')) return;
-    await s.push.unregister();
-    await s.api.logout().catch(() => undefined);
-    s.session.clear();
-    s.storage.removeItem(LAST_LINK_KEY);
-    await s.runtime.disconnect();
-    go('/welcome', { replace: true });
-  };
-
   return (
     <HomeScreen
       runtime={s.runtime}
@@ -122,32 +115,23 @@ export function App({ s }: { s: Services }) {
         const inst = snap.installed.find((i) => i.instanceId === instanceId);
         if (inst) go(`/setup/${inst.functionId}/${instanceId}`);
       }}
-      menu={
-        <nav className="home-menu">
-          <span className="keyring-name">{offline ? '서버 없이 둘러보는 중 (개발용)' : stored?.name ?? '내 키링'}</span>
-          {!offline && (
-            <>
-              <a href="#/notices">알림{notice.unread > 0 ? ` (${notice.unread})` : ''}</a>
-              <a href="#/inquiry/new">문의하기</a>
-              <a href="#/inquiry/mine">내 문의</a>
-              <button className="link-btn" onClick={unregister}>등록 해제</button>
-            </>
-          )}
-          {import.meta.env.DEV && snap.link.kind === 'virtual' && (
-            <button
-              className="link-btn"
-              onClick={() => {
-                if (confirm('가상 키링을 공장 초기화할까요? (비밀값이 바뀌어 다음 등록은 새 주인으로 처리됩니다)')) {
-                  s.runtime.factoryResetVirtualKeyring();
-                  alert('가상 키링의 비밀값을 바꿨습니다. 등록 해제 후 다시 등록해 보세요.');
-                }
-              }}
-            >
-              가상 키링 공장 초기화
-            </button>
-          )}
-        </nav>
-      }
+      name={offline ? undefined : stored?.name}
+      unread={notice.unread}
+      onNotices={offline ? undefined : () => go('/notices')}
+      onSettings={offline ? undefined : () => go('/settings')}
+      devTools={import.meta.env.DEV && snap.link.kind === 'virtual' && (
+        <button
+          className="text-btn"
+          onClick={() => {
+            if (confirm('가상 키링을 공장 초기화할까요? (비밀값이 바뀌어 다음 등록은 새 주인으로 처리됩니다)')) {
+              s.runtime.factoryResetVirtualKeyring();
+              alert('가상 키링의 비밀값을 바꿨습니다. 등록 해제 후 다시 등록해 보세요.');
+            }
+          }}
+        >
+          가상 키링 공장 초기화
+        </button>
+      )}
     />
   );
 }

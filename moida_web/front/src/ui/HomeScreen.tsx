@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { codeMessage } from '../core/server/errors';
 import type { KeyRuntime, RuntimeSnapshot } from '../core/runtime';
 import { findDefinition } from '@moida/shared';
@@ -6,11 +6,13 @@ import { DEVICE_WIDGET_MAX } from '@moida/shared';
 import type { LinkKind } from '../core/bridge/types';
 import { LiveKeyring } from './OledScreen';
 import { Logo } from './Logo';
+import { FunctionIcon, Icon } from './Icon';
+import { Group, Page, Row } from './Page';
 
 const LINK_LABEL: Record<LinkKind, string> = {
-  'web-bluetooth': '키링 연결 (Bluetooth)',
-  virtual: '가상 키링',
+  'web-bluetooth': '키링 연결',
   native: '키링 연결',
+  virtual: '가상 키링',
 };
 
 function timeAgo(ms?: number) {
@@ -26,111 +28,110 @@ interface Props {
   snap: RuntimeSnapshot;
   onAdd: () => void;
   onEdit: (instanceId: string) => void;
-  /** 헤더 아래 메뉴 (키링 이름·문의하기 등) */
-  menu?: ReactNode;
+  /** 안 읽은 알림 수 (없으면 알림 아이콘을 숨긴다: 서버 없이 둘러볼 때) */
+  unread?: number;
+  onNotices?: () => void;
+  onSettings?: () => void;
+  /** 키링 이름 (등록했으면) */
+  name?: string;
+  /** 개발용 도구 (가상 키링 초기화 등) */
+  devTools?: React.ReactNode;
 }
 
-export function HomeScreen({ runtime, snap, onAdd, onEdit, menu }: Props) {
+export function HomeScreen({ runtime, snap, onAdd, onEdit, unread, onNotices, onSettings, name, devTools }: Props) {
   const { link, installed, status, log } = snap;
   const [showLog, setShowLog] = useState(false);
   const connected = link.state === 'connected';
+  const full = installed.length >= DEVICE_WIDGET_MAX;
 
   return (
-    <main className="screen">
-      <header className="topbar">
-        <h1 className="brand-title"><Logo />MOIDA KEY</h1>
-        <span className={`pill pill-${link.state}`}>
-          <span className="dot" />
-          {link.state === 'connected' ? link.deviceName : link.state === 'connecting' ? '연결 중…' : '연결 안 됨'}
-        </span>
-      </header>
-      {menu}
-
-      <section className="device">
+    <Page
+      grouped
+      brand={<span className="brand"><Logo size={30} />MOIDA KEY</span>}
+      actions={<>
+        {onNotices && (
+          <button className="icon-btn" onClick={onNotices} aria-label={unread ? `알림 ${unread}개 안 읽음` : '알림'}>
+            <Icon name="bell" />
+            {!!unread && <span className="badge-dot">{unread > 9 ? '9+' : unread}</span>}
+          </button>
+        )}
+        {onSettings && (
+          <button className="icon-btn" onClick={onSettings} aria-label="설정">
+            <Icon name="gear" />
+          </button>
+        )}
+      </>}
+    >
+      <section className="keyring" aria-label="키링 화면">
         <LiveKeyring emulator={runtime.mirror} />
-        <p className="device-caption">
-          {connected ? '키링에 표시 중인 화면' : '키링을 연결하면 이 화면이 그대로 표시됩니다'}
-        </p>
-        <div className="device-actions">
-          {connected ? (
-            <button className="btn btn-ghost" onClick={() => runtime.disconnect()}>연결 끊기</button>
-          ) : (
-            runtime.availableLinks().map((k) => (
-              <button
-                key={k}
-                className={k === 'virtual' ? 'btn btn-ghost' : 'btn btn-primary'}
-                disabled={link.state === 'connecting'}
-                onClick={() => runtime.connect(k)}
-              >
-                {LINK_LABEL[k]}
-              </button>
-            ))
-          )}
-          {connected && (
-            <button
-              className="btn btn-ghost"
-              onClick={() =>
-                runtime.sendAlert({ dwell: 6, label: '카카오톡', title: '엄마', value: '저녁 7시에 집에서 먹을 거지? 반찬 해 놨어' })
-              }
-            >
-              테스트 알림
-            </button>
-          )}
+        <div className="keyring-foot">
+          <span className="state" role="status">
+            <span className={`led led-${link.state}`} />
+            {connected ? <><strong>{name ?? link.deviceName}</strong> 연결됨</> : link.state === 'connecting' ? '연결하는 중' : '연결 안 됨'}
+          </span>
+          <span className="keyring-actions">
+            {connected ? (
+              <button className="btn btn-on-device" onClick={() => runtime.disconnect()}>연결 끊기</button>
+            ) : (
+              runtime.availableLinks().map((k) => (
+                <button key={k} className={`btn ${k === 'virtual' ? 'btn-on-device' : 'btn-primary'}`} disabled={link.state === 'connecting'} onClick={() => runtime.connect(k)}>
+                  {LINK_LABEL[k]}
+                </button>
+              ))
+            )}
+          </span>
         </div>
       </section>
 
-      <section>
-        <div className="section-head">
-          <h2>내 위젯</h2>
-          <span className="muted">{installed.length} / {DEVICE_WIDGET_MAX}</span>
-        </div>
-
-        {installed.length === 0 && (
-          <div className="empty">
-            <p>아직 추가한 기능이 없습니다.</p>
-            <p className="muted">버스, 날씨, 디데이처럼 키링에 띄울 기능을 추가해 보세요.</p>
-          </div>
-        )}
-
-        <ul className="cards">
-          {installed.map((inst) => {
-            const def = findDefinition(inst.functionId);
-            const st = status[inst.instanceId];
-            const summary = def?.settings
-              .map((s) => (s.type === 'select' ? s.options?.find((o) => o.value === inst.settings[s.key])?.label : inst.settings[s.key]))
-              .filter(Boolean)
-              .join(' · ');
-            return (
-              <li key={inst.instanceId} className={`card ${inst.enabled ? '' : 'card-off'}`}>
-                <button className="card-main" onClick={() => onEdit(inst.instanceId)}>
-                  <span className="card-title">{def?.name ?? inst.functionId}</span>
-                  {summary && <span className="card-sub">{summary}</span>}
-                  <span className={`card-status ${st?.error ? 'is-error' : ''}`}>
-                    {!inst.enabled ? '꺼짐' : st?.running ? '갱신 중…' : st?.error ? `오류: ${codeMessage(st.error)}` : timeAgo(st?.lastRunAt)}
-                  </span>
-                </button>
-                <label className="switch" aria-label={`${def?.name} 켜기/끄기`}>
-                  <input
-                    type="checkbox"
-                    checked={inst.enabled}
-                    onChange={(e) => runtime.setEnabled(inst.instanceId, e.target.checked)}
-                  />
+      <Group title="키링에 띄울 정보" aside={`${installed.length} / ${DEVICE_WIDGET_MAX}`}>
+        {installed.map((inst) => {
+          const def = findDefinition(inst.functionId);
+          const st = status[inst.instanceId];
+          const summary = def?.settings
+            .filter((s) => !s.hidden)
+            .map((s) => (s.type === 'select' ? s.options?.find((o) => o.value === inst.settings[s.key])?.label : inst.settings[s.key]))
+            .filter(Boolean)
+            .join(', ');
+          const meta = !inst.enabled ? '꺼짐' : st?.running ? '갱신 중' : st?.error ? codeMessage(st.error) : timeAgo(st?.lastRunAt);
+          return (
+            <Row
+              key={inst.instanceId}
+              className={inst.enabled ? '' : 'row-off'}
+              icon={<FunctionIcon functionId={inst.functionId} />}
+              title={def?.name ?? inst.functionId}
+              sub={summary || undefined}
+              meta={meta ? <span className={st?.error && inst.enabled ? 'is-error' : ''}>{meta}</span> : undefined}
+              onClick={() => onEdit(inst.instanceId)}
+              right={
+                <label className="switch" aria-label={`${def?.name} 켜기`}>
+                  <input type="checkbox" checked={inst.enabled} onChange={(e) => runtime.setEnabled(inst.instanceId, e.target.checked)} />
                   <span />
                 </label>
-              </li>
-            );
-          })}
-        </ul>
+              }
+            />
+          );
+        })}
+        <Row
+          className="row-add"
+          icon={<span className="fn-icon"><Icon name="plus" size={22} /></span>}
+          title={installed.length ? '정보 추가' : '첫 정보를 추가해 보세요'}
+          sub={installed.length ? undefined : '버스 도착, 날씨, 디데이처럼 키링에 띄울 정보를 골라요.'}
+          onClick={onAdd}
+          disabled={full}
+        />
+      </Group>
 
-        <button className="btn btn-add" onClick={onAdd} disabled={installed.length >= DEVICE_WIDGET_MAX}>
-          + 기능 추가
-        </button>
-      </section>
-
-      <section>
-        <button className="link-btn" onClick={() => setShowLog((v) => !v)}>
-          {showLog ? '기록 숨기기' : '기록 보기'}
-        </button>
+      <details className="dev-tools">
+        <summary>개발자 도구</summary>
+        <div className="inline-actions">
+          {connected && (
+            <button className="text-btn" onClick={() => runtime.sendAlert({ dwell: 6, label: '카카오톡', title: '엄마', value: '저녁 7시에 집에서 먹을 거지? 반찬 해 놨어' })}>
+              테스트 알림 보내기
+            </button>
+          )}
+          <button className="text-btn" onClick={() => setShowLog((v) => !v)}>{showLog ? '기록 숨기기' : '기록 보기'}</button>
+          {devTools}
+        </div>
         {showLog && (
           <ul className="log">
             {log.length === 0 && <li className="muted">기록 없음</li>}
@@ -141,7 +142,7 @@ export function HomeScreen({ runtime, snap, onAdd, onEdit, menu }: Props) {
             ))}
           </ul>
         )}
-      </section>
-    </main>
+      </details>
+    </Page>
   );
 }

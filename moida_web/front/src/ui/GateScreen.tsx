@@ -45,7 +45,7 @@ export function Gate({ baseUrl, onOpen, children }: { baseUrl: string; onOpen: (
 
   if (state === 'error') {
     return (
-      <main className="screen center-screen">
+      <main className="center-screen">
         <Logo size={56} />
         <h1>서버에 연결할 수 없어요</h1>
         <p className="muted">인터넷 연결을 확인한 뒤 다시 시도해 주세요.</p>
@@ -57,11 +57,11 @@ export function Gate({ baseUrl, onOpen, children }: { baseUrl: string; onOpen: (
   }
 
   return (
-    <main className="screen center-screen">
+    <main className="center-screen">
       <Logo size={56} />
       <h1>MOIDA KEY 테스트</h1>
       <p className="muted">지금은 테스트 기간이에요. 관리자 계정으로 로그인하세요.</p>
-      <form className="form" onSubmit={submit} style={{ textAlign: 'left' }}>
+      <form className="form" onSubmit={submit}>
         <div className="field">
           <label htmlFor="gate-email">이메일</label>
           <input id="gate-email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />

@@ -8,6 +8,7 @@ import type { ServerApi } from '../core/server/api';
 import { OledScreen } from './OledScreen';
 import { raster } from './raster';
 import { BusPicker, SubwayPicker } from './TransitPicker';
+import { Page } from './Page';
 
 interface Props {
   runtime: KeyRuntime;
@@ -74,21 +75,38 @@ export function SetupScreen({ runtime, functionId, existing, onDone, lookupApi }
   };
 
   return (
-    <main className="screen">
-      <header className="topbar">
-        <button className="back" onClick={onDone} aria-label="뒤로">‹</button>
-        <h1>{def.name}</h1>
-      </header>
-      <p className="muted">{def.description}</p>
+    <Page
+      onBack={onDone}
+      title={def.name}
+      desc={def.description}
+      footer={<>
+        <button type="submit" form="setup-form" className="btn btn-primary btn-block" disabled={saving}>
+          {saving ? <><span className="spinner" aria-hidden="true" /> 저장 중</> : existing ? '저장' : '키링에 추가'}
+        </button>
+        {existing && <button type="button" className="btn btn-danger btn-block" onClick={remove}>이 정보 삭제</button>}
+      </>}
+    >
+      <div className="preview">
+        {preview.bitmap ? <OledScreen bitmap={preview.bitmap} scale={2} /> : <div className="preview-empty">{preview.loading ? '불러오는 중' : '키링 화면 미리보기'}</div>}
+        <div className="preview-foot">
+          <span className={preview.error ? 'is-error' : ''}>
+            {preview.error ? `불러오지 못했어요: ${preview.error}` : preview.bitmap ? '지금 키링에 이렇게 보여요' : '설정을 고른 뒤 눌러 보세요'}
+          </span>
+          <button type="button" className="btn btn-sm" onClick={runPreview} disabled={preview.loading}>
+            {preview.loading ? <span className="spinner" aria-hidden="true" /> : preview.bitmap ? '다시 보기' : '미리보기'}
+          </button>
+        </div>
+      </div>
 
       <form
+        id="setup-form"
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
       >
-        {def.settings.length === 0 && <p className="muted">설정할 항목이 없습니다.</p>}
+        {def.settings.length === 0 && <p className="note">설정할 항목이 없어요. 바로 추가하면 돼요.</p>}
         {picking && lookupApi && (def.picker === 'subway' ? (
           <SubwayPicker api={lookupApi} values={values} setMany={setMany} />
         ) : (
@@ -103,30 +121,9 @@ export function SetupScreen({ runtime, functionId, existing, onDone, lookupApi }
             {manual ? '검색해서 고르기' : '찾는 게 없나요? 직접 입력'}
           </button>
         )}
-
-        <div className="preview-box">
-          <div className="section-head">
-            <h2>미리보기</h2>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={runPreview} disabled={preview.loading}>
-              {preview.loading ? '불러오는 중…' : '키링 화면 보기'}
-            </button>
-          </div>
-          {preview.bitmap && <OledScreen bitmap={preview.bitmap} scale={2} />}
-          {preview.error && <p className="is-error">불러오지 못했습니다: {preview.error}</p>}
-          {!preview.bitmap && !preview.error && <p className="muted">설정을 입력한 뒤 눌러 보세요.</p>}
-        </div>
-
-        {error && <p className="is-error">{error}</p>}
-        <button type="submit" className="btn btn-primary btn-block" disabled={saving}>
-          {saving ? '저장 중…' : existing ? '저장' : '키링에 추가'}
-        </button>
-        {existing && (
-          <button type="button" className="btn btn-danger btn-block" onClick={remove}>
-            삭제
-          </button>
-        )}
+        {error && <p className="notice-box is-error">{error}</p>}
       </form>
-    </main>
+    </Page>
   );
 }
 
@@ -136,7 +133,7 @@ function Field({ def, value, onChange }: { def: SettingDef; value: string; onCha
     <div className="field">
       <label htmlFor={id}>
         {def.label}
-        {def.required && <span className="req"> *</span>}
+        {!def.required && <span className="faint"> (선택)</span>}
       </label>
       {def.type === 'select' ? (
         <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>

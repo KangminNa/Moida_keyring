@@ -6,17 +6,9 @@ import type { MyInquiry } from '../../core/server/api';
 import { errorMessage, isCode } from '../../core/server/errors';
 import { back, go } from '../router';
 import type { AppState, Services } from '../services';
+import { Page } from '../Page';
 
 const STATUS: Record<MyInquiry['status'], string> = { open: '접수', in_progress: '처리 중', answered: '답변 완료', closed: '종료' };
-
-function Header({ title }: { title: string }) {
-  return (
-    <header className="topbar">
-      <button className="back" onClick={back} aria-label="뒤로">‹</button>
-      <h1>{title}</h1>
-    </header>
-  );
-}
 
 export function InquiryNewScreen({ s, app }: { s: Services; app: AppState }) {
   const rule = app.config?.inquiry;
@@ -33,24 +25,22 @@ export function InquiryNewScreen({ s, app }: { s: Services; app: AppState }) {
 
   if (!rule) {
     return (
-      <main className="screen">
-        <Header title="문의하기" />
-        <p className="is-error">서버에 연결되어 있지 않아 문의를 보낼 수 없습니다.</p>
-      </main>
+      <Page onBack={back} title="문의하기">
+        <p className="notice-box is-error">서버에 연결되어 있지 않아 문의를 보낼 수 없어요.</p>
+      </Page>
     );
   }
 
   if (sentId !== null) {
     return (
-      <main className="screen">
-        <Header title="문의하기" />
-        <div className="card">
-          <h2>문의 #{sentId} 접수했어요</h2>
-          <p className="muted">답변은 {stored?.email ?? '등록된 이메일'}과 [내 문의]에서 확인할 수 있어요.</p>
-        </div>
-        <button className="btn btn-primary btn-block" onClick={() => go('/inquiry/mine', { replace: true })}>내 문의 보기</button>
-        <button className="btn btn-ghost btn-block" onClick={() => go('/home', { replace: true })}>홈으로</button>
-      </main>
+      <Page
+        title={`문의 #${sentId}을(를)\n접수했어요`}
+        desc={`답변은 ${stored?.email ?? '등록된 이메일'}과 ‘내 문의’에서 확인할 수 있어요.`}
+        footer={<>
+          <button className="btn btn-primary btn-block" onClick={() => go('/inquiry/mine', { replace: true })}>내 문의 보기</button>
+          <button className="btn btn-ghost btn-block" onClick={() => go('/home', { replace: true })}>홈으로</button>
+        </>}
+      />
     );
   }
 
@@ -69,12 +59,16 @@ export function InquiryNewScreen({ s, app }: { s: Services; app: AppState }) {
   };
 
   return (
-    <main className="screen">
-      <Header title="문의하기" />
-      <form className="form" onSubmit={submit}>
+    <Page
+      onBack={back}
+      title="무엇을 도와드릴까요?"
+      desc={`답변은 ${stored?.email ?? '등록된 이메일'}로 보내 드려요.`}
+      footer={<button className="btn btn-primary btn-block" form="inquiry-form" disabled={busy || !title.trim() || !body.trim()}>{busy ? <><span className="spinner" aria-hidden="true" /> 보내는 중</> : '보내기'}</button>}
+    >
+      <form id="inquiry-form" className="form" onSubmit={submit}>
         <div className="field">
-          <label>종류</label>
-          <div className="seg" role="radiogroup" aria-label="문의 종류">
+          <label id="q-kind">종류</label>
+          <div className="seg" role="radiogroup" aria-labelledby="q-kind">
             {rule.categories.map((c) => (
               <button type="button" key={c.id} role="radio" aria-checked={category === c.id} className={category === c.id ? 'on' : ''} onClick={() => setCategory(c.id)}>
                 {c.label}
@@ -83,34 +77,31 @@ export function InquiryNewScreen({ s, app }: { s: Services; app: AppState }) {
           </div>
         </div>
         <div className="field">
-          <label htmlFor="q-title">제목 <span className="req">*</span></label>
-          <input id="q-title" value={title} maxLength={rule.titleMaxLength} onChange={(e) => setTitle(e.target.value)} required />
-          <small className="muted right">{title.length} / {rule.titleMaxLength}</small>
+          <label htmlFor="q-title">제목</label>
+          <input id="q-title" value={title} maxLength={rule.titleMaxLength} onChange={(e) => setTitle(e.target.value)} required placeholder="한 줄로 알려 주세요" />
         </div>
         <div className="field">
-          <label htmlFor="q-body">내용 <span className="req">*</span></label>
-          <textarea id="q-body" rows={8} value={body} maxLength={rule.bodyMaxLength} onChange={(e) => setBody(e.target.value)} required />
-          <small className="muted right">{body.length} / {rule.bodyMaxLength}</small>
+          <label htmlFor="q-body">내용</label>
+          <textarea id="q-body" rows={8} value={body} maxLength={rule.bodyMaxLength} onChange={(e) => setBody(e.target.value)} required placeholder="언제, 어떤 화면에서, 무엇이 문제였는지 적어 주시면 빨리 도와드릴 수 있어요." />
+          <small className="right">{body.length} / {rule.bodyMaxLength}</small>
         </div>
-        <details className="card small">
+        <details className="disclosure">
           <summary>함께 보내는 정보</summary>
-          <p className="muted">문제를 빨리 찾기 위해 아래 정보와 키링 번호·펌웨어 버전이 함께 전송됩니다.</p>
+          <p className="muted">문제를 빨리 찾기 위해 아래 정보와 키링 번호·펌웨어 버전이 함께 전송돼요.</p>
           <ul className="plain mono">
             <li>앱 버전: {context.appVersion}</li>
             <li>플랫폼: {context.platform}</li>
             <li>연결: {context.link}</li>
           </ul>
         </details>
-        <p className="muted small">답변은 {stored?.email ?? '등록된 이메일'}로 보내 드려요.</p>
         {error && (
-          <p className="is-error">
+          <p className="notice-box is-error">
             {error.text}{' '}
-            {error.needEmail && <button type="button" className="link-btn" onClick={() => go('/register/profile?emailOnly=1')}>이메일 인증하기</button>}
+            {error.needEmail && <button type="button" className="text-btn" onClick={() => go('/register/profile?emailOnly=1')}>이메일 인증하기</button>}
           </p>
         )}
-        <button className="btn btn-primary btn-block" disabled={busy || !title.trim() || !body.trim()}>{busy ? '보내는 중…' : '보내기'}</button>
       </form>
-    </main>
+    </Page>
   );
 }
 
@@ -124,37 +115,47 @@ export function InquiryMineScreen({ s }: { s: Services }) {
   }, [s.api]);
 
   return (
-    <main className="screen">
-      <Header title="내 문의" />
-      {error && <p className="is-error">{error}</p>}
-      {!items && !error && <p className="muted">불러오는 중…</p>}
+    <Page
+      grouped
+      onBack={back}
+      title="내 문의"
+      footer={<button className="btn btn-primary btn-block" onClick={() => go('/inquiry/new')}>새 문의 쓰기</button>}
+    >
+      {error && <p className="notice-box is-error">{error}</p>}
+      {!items && !error && <p className="waiting"><span className="spinner" aria-hidden="true" /> 불러오는 중</p>}
       {items?.length === 0 && (
-        <div className="empty">
-          <p>보낸 문의가 없어요.</p>
+        <div className="empty-state">
+          <strong>보낸 문의가 없어요</strong>
+          <p>궁금한 점이나 불편한 점이 있으면 언제든 알려 주세요.</p>
         </div>
       )}
-      <ul className="cards">
-        {items?.map((i) => (
-          <li key={i.id} className="card card-col">
-            <button className="card-main" onClick={() => setOpen(open === i.id ? null : i.id)} aria-expanded={open === i.id}>
-              <span className="card-title">#{i.id} {i.title}</span>
-              <span className="card-sub">{STATUS[i.status]} · {new Date(i.createdAt).toLocaleDateString('ko-KR')}{i.messages.some((m) => m.author === 'admin') ? ' · 답변 있음' : ''}</span>
-            </button>
-            {open === i.id && (
-              <div className="thread">
-                <p className="pre">{i.body}</p>
-                {i.messages.filter((m) => m.author === 'admin').map((m, idx) => (
-                  <div key={idx} className="reply">
-                    <p className="muted small">답변 · {new Date(m.createdAt).toLocaleString('ko-KR')}</p>
-                    <p className="pre">{m.body}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-      <button className="btn btn-add" onClick={() => go('/inquiry/new')}>+ 새 문의</button>
-    </main>
+      {!!items?.length && (
+        <ul className="rows">
+          {items.map((i) => (
+            <li key={i.id} className="row row-col">
+              <button className="row-main" onClick={() => setOpen(open === i.id ? null : i.id)} aria-expanded={open === i.id}>
+                <span className="row-text">
+                  <span className="row-title">{i.title}</span>
+                  <span className="row-meta">
+                    <span className={`tag${i.status === 'answered' ? ' tag-ok' : ''}`}>{STATUS[i.status]}</span> {new Date(i.createdAt).toLocaleDateString('ko-KR')}
+                  </span>
+                </span>
+              </button>
+              {open === i.id && (
+                <div className="thread">
+                  <p className="pre">{i.body}</p>
+                  {i.messages.filter((m) => m.author === 'admin').map((m, idx) => (
+                    <div key={idx} className="reply">
+                      <p className="row-meta">답변 · {new Date(m.createdAt).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+                      <p className="pre">{m.body}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Page>
   );
 }
