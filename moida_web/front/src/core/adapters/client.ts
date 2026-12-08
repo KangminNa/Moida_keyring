@@ -1,10 +1,7 @@
 import { fail, type AdapterClient, type AdapterParams, type AdapterResponse } from './types';
 import { localAdapters } from './local';
 
-/**
- * 어댑터 서버가 생기기 전까지 쓰는 로컬 어댑터.
- * 서버 어댑터와 같은 이름·같은 응답 형식을 쓰므로, 서버가 준비된 어댑터는 RoutingAdapterClient가 서버로 보낸다.
- */
+/** 등록 전 둘러보기: 카탈로그 어댑터를 앱 안 가짜 데이터로 부른다 (core/widgets.ts LocalWidgetSource) */
 export class LocalAdapterClient implements AdapterClient {
   async call(adapter: string, params: AdapterParams): Promise<AdapterResponse> {
     const fn = localAdapters[adapter];
@@ -16,30 +13,3 @@ export class LocalAdapterClient implements AdapterClient {
     }
   }
 }
-
-/** 서버에 있는 어댑터. 서버 없이(둘러보기·로그인 전) 쓸 때 대신할 앱 안 가짜 어댑터 */
-const SERVER_ADAPTERS: Record<string, string> = {
-  weather: 'weather',
-  'bus-seoul': 'bus-mock',
-  'subway-seoul': 'subway-mock',
-};
-
-/**
- * 서버 어댑터는 서버로(키·캐시·한도가 서버에 있다), 나머지(디데이·사용자 API 등)는 앱 안에서.
- * 로그인(키링 등록) 전이면 서버 어댑터 대신 앱 안 가짜 데이터를 쓴다.
- */
-export class RoutingAdapterClient implements AdapterClient {
-  private readonly local = new LocalAdapterClient();
-
-  constructor(
-    private readonly server: (adapter: string, params: AdapterParams) => Promise<AdapterResponse>,
-    private readonly useServer: () => boolean,
-  ) {}
-
-  call(adapter: string, params: AdapterParams): Promise<AdapterResponse> {
-    const fallback = SERVER_ADAPTERS[adapter];
-    if (fallback === undefined) return this.local.call(adapter, params);
-    return this.useServer() ? this.server(adapter, params) : this.local.call(fallback, params);
-  }
-}
-

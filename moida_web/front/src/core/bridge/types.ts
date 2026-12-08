@@ -1,4 +1,4 @@
-import type { DeviceInfo } from '../protocol';
+import type { DeviceInfo } from '@moida/shared';
 
 export type LinkKind = 'web-bluetooth' | 'virtual' | 'native';
 export type LinkState = 'disconnected' | 'connecting' | 'connected';
@@ -44,3 +44,38 @@ export interface DeviceIdentity {
 
 /** 등록(보안 연결·IDENTITY)을 지원하지 않는 키링·연결 */
 export const PAIRING_UNSUPPORTED = '이 키링은 아직 앱 등록을 지원하지 않습니다 (펌웨어 업데이트 필요). 지금은 가상 키링으로 등록할 수 있습니다.';
+
+/** 연결 공통: 상태·이름·키링 정보와 변경 알림. 연결 방식마다 connect·disconnect·send만 구현한다 */
+export abstract class BaseLink implements DeviceLink {
+  abstract readonly kind: LinkKind;
+  state: LinkState = 'disconnected';
+  deviceName: string | null = null;
+  info: DeviceInfo | null = null;
+  private readonly listeners = new Set<() => void>();
+
+  abstract connect(): Promise<void>;
+  abstract disconnect(): Promise<void>;
+  abstract send(msg: Uint8Array): Promise<number>;
+
+  onChange(cb: () => void) {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+
+  protected emit() {
+    this.listeners.forEach((l) => l());
+  }
+
+  /** 상태 바꾸기. 끊기면 키링 정보도 지운다 */
+  protected setState(state: LinkState, name?: string | null) {
+    this.state = state;
+    if (name) this.deviceName = name;
+    if (state !== 'connected') this.info = null;
+    this.emit();
+  }
+
+  protected setInfo(info: DeviceInfo | null) {
+    this.info = info;
+    this.emit();
+  }
+}

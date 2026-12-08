@@ -1,6 +1,7 @@
 // 가상 키링의 고유 번호·비밀값. 실제 키링이 칩에 가지고 있는 값을 흉내 낸다.
 // 브라우저(저장소)마다 고정. "공장 초기화"하면 비밀값만 새로 만든다 (serial은 그대로).
 
+import { toBase64Url } from '@moida/shared';
 import type { KeyValueStorage } from '../store';
 import type { DeviceIdentity } from './types';
 
@@ -9,7 +10,7 @@ const KEY = 'moida.virtual.identity';
 const randomHex = (bytes: number) =>
   Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 
-const randomSecret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/[+/=]/g, (c) => ({ '+': '-', '/': '_', '=': '' })[c]!);
+const randomSecret = () => toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
 
 export class VirtualIdentity {
   constructor(private readonly storage: KeyValueStorage) {}

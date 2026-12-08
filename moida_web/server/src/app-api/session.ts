@@ -3,6 +3,7 @@
 
 import { and, eq, isNull } from 'drizzle-orm';
 import type { MiddlewareHandler } from 'hono';
+import { authErrorCode } from '../http/appAuth';
 import type { DB } from '../db/client';
 import { keyringSessions, keyrings, phones } from '../db/schema';
 import { newToken, sha256 } from '../lib/crypto';
@@ -132,7 +133,7 @@ export async function authenticate(db: DB, signer: TokenSigner, authorization: s
 export function appAuth(db: DB, signer: TokenSigner): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const r = await authenticate(db, signer, c.req.header('authorization'));
-    if (!r.ok) return c.json({ error: r.error === 'NO_TOKEN' ? 'TOKEN_INVALID' : r.error }, r.status);
+    if (!r.ok) return c.json({ error: authErrorCode(r.error) }, r.status);
     c.set('app', r.principal);
     await next();
   };

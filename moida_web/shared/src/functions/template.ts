@@ -1,4 +1,5 @@
 import { FLAG, encodeRow, type Widget } from '../protocol';
+import type { AdapterParams, AdapterResponse } from '../adapter';
 import type { DisplayFields, FunctionDefinition } from './types';
 
 const PLACEHOLDER = /\{\{\s*([\w.]+)\s*\}\}/g;
@@ -109,4 +110,34 @@ export function resolveParams(params: Record<string, string>, settings: Record<s
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(params)) out[k] = interpolate(v, { settings, data: {} });
   return out;
+}
+
+/** 설정값이 비어 있으면 정의서의 기본값으로 */
+export function withDefaults(def: FunctionDefinition, settings: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const s of def.settings) out[s.key] = settings[s.key] ?? s.default ?? '';
+  return out;
+}
+
+export type AdapterCall = (adapter: string, params: AdapterParams) => Promise<AdapterResponse>;
+
+/** 기능 하나 실행 결과. widget이 없으면 error. ttl = 다음 갱신까지 초 (interval 기능이 아니면 null) */
+export type FunctionResult = { widget: Widget; ttl: number | null; error?: undefined } | { widget?: undefined; ttl: number | null; error: string };
+
+/**
+ * 기능 하나를 실행해 위젯을 만든다 (보내지는 않는다).
+ * 서버(위젯 생성, server/src/widgets)와 앱(미리보기)이 함께 쓴다. call = 어댑터 호출 방법.
+ */
+export async function runFunction(
+  def: FunctionDefinition,
+  widgetId: number,
+  rawSettings: Record<string, string>,
+  call: AdapterCall,
+  nowSec: number = Math.floor(Date.now() / 1000),
+): Promise<FunctionResult> {
+  const settings = withDefaults(def, rawSettings);
+  if (!def.fetch) return { widget: buildWidget(def, widgetId, { settings, data: {} }, nowSec), ttl: null };
+  const res = await call(def.fetch.adapter, resolveParams(def.fetch.params, settings));
+  if (!res.ok) return { error: res.error ?? 'ERROR', ttl: res.ttl };
+  return { widget: buildWidget(def, widgetId, { settings, data: res.data ?? {} }, res.fetched_at, res.ttl), ttl: res.ttl };
 }

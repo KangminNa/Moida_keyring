@@ -3,10 +3,12 @@ import { MemoryStorage } from '../store';
 import { ServerApi } from './api';
 import { SessionStore } from './session';
 import { fromServer, toServer } from './sync';
+import { LoginWatcher } from './login';
 import { WebRuntime } from '../runtime';
 import { VirtualIdentity } from '../bridge/virtualIdentity';
 import type { AdapterClient } from '../adapters/types';
-import { RoutingAdapterClient } from '../adapters/client';
+import { LocalAdapterClient } from '../adapters/client';
+import { CATALOG } from '@moida/shared';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -124,32 +126,30 @@ describe('virtual keyring registration', () => {
   });
 });
 
-describe('adapter routing', () => {
-  it('sends transit and weather to the server after registration, local mock before', async () => {
-    const calls: string[] = [];
-    let loggedIn = false;
-    const client = new RoutingAdapterClient(async (name) => {
-      calls.push(name);
-      return { ok: true, fetched_at: 0, ttl: 30, data: { from: 'server' } };
-    }, () => loggedIn);
-
-    const before = await client.call('bus-seoul', { arsId: '02119', route: '3412' });
-    expect(calls).toEqual([]);
-    expect(before.data).toMatchObject({ route: '3412' });   // 앱 안 bus-mock
-
-    loggedIn = true;
-    expect((await client.call('subway-seoul', { line: '2', station: '강변', dir: '잠실' })).data).toEqual({ from: 'server' });
-    expect(calls).toEqual(['subway-seoul']);
-
-    const dday = await client.call('dday', { date: '2030-01-01' });   // 디데이는 항상 앱 안에서
-    expect(dday.ok).toBe(true);
-    expect(calls).toEqual(['subway-seoul']);
+describe('둘러보기 어댑터 (등록 전)', () => {
+  it('카탈로그의 모든 어댑터를 네트워크 없이 가짜 데이터로 부른다', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const client = new LocalAdapterClient();
+    for (const a of new Set(CATALOG.flatMap((d) => (d.fetch ? [d.fetch.adapter] : [])))) {
+      expect((await client.call(a, {})).error).not.toBe('UNKNOWN_ADAPTER');
+    }
+    expect((await client.call('bus-seoul', { arsId: '02119', route: '3412' })).data).toMatchObject({ route: '3412' });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
+});
 
-  it('turns server errors into adapter failures', async () => {
-    const { session, api } = setup();
-    session.start({ keyringId: 'k', name: 'n', email: null, emailVerified: true }, { accessToken: 'a', accessExpiresAt: nowSec() + 900, refreshToken: 'r', refreshExpiresAt: nowSec() + 3600 });
-    vi.stubGlobal('fetch', vi.fn(async () => json(429, { ok: false, fetched_at: 0, ttl: 3600, error: 'QUOTA_EXCEEDED' })));
-    expect(await api.adapter('bus-seoul', { arsId: '02119' })).toMatchObject({ ok: false, error: 'QUOTA_EXCEEDED', ttl: 3600 });
+describe('LoginWatcher', () => {
+  it('로그인·로그아웃이 바뀔 때만 알린다 (토큰 갱신은 무시)', () => {
+    const { session } = setup();
+    const events: string[] = [];
+    const w = new LoginWatcher(session, [{ onLogin: () => events.push('in'), onLogout: () => events.push('out') }]);
+    w.start();
+    const tokens = { accessToken: 'a', accessExpiresAt: nowSec() + 900, refreshToken: 'r', refreshExpiresAt: nowSec() + 3600 };
+    session.start({ keyringId: 'k', name: 'n', email: null, emailVerified: true }, tokens);
+    session.rotate({ ...tokens, refreshToken: 'r2' });
+    session.clear();
+    expect(events).toEqual(['in', 'out']);
+    w.stop();
   });
 });

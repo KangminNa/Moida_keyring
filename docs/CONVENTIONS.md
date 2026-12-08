@@ -1,4 +1,4 @@
-# 코드 규칙 (moida_web)
+# 코드 규칙 (moida_web · moida_android)
 
 새 코드를 쓰거나 고칠 때 지키는 규칙. "이미 있는 것을 쓴다"가 기본이다 — 아래 표에 있는 일은 새로 만들지 말고 그 함수를 쓴다.
 
@@ -6,7 +6,8 @@
 
 | 위치 | 두는 것 |
 | --- | --- |
-| `shared/src` | 앱(front)과 서버가 **같은 값**을 써야 하는 것: 어댑터 응답 형식, 지하철 호선(`transit.ts`), 헤더 이름(`gate.ts`), API 응답 타입 |
+| `shared/src` | 앱(front)과 서버가 **같은 값**을 써야 하는 것: 어댑터 응답 형식, 지하철 호선(`transit.ts`), 헤더 이름(`gate.ts`), API 응답 타입, 키링 프로토콜(`protocol.ts`), 기능 카탈로그·템플릿(`functions/`), 위젯 만들기(`widgets.ts`), 계산만 하는 어댑터(`adapters/basic.ts`), base64(`bytes.ts`) |
+| `shared/test-vectors` | 언어가 달라 코드를 같이 쓸 수 없는 규격(TS ↔ Kotlin)의 테스트 벡터. 양쪽 테스트가 같은 파일을 읽는다 |
 | `server/src/lib` | 프레임워크와 무관한 작은 도구: `crypto`, `time`, `mask` |
 | `server/src/http` | Hono 공통: `respond.ts`(오류 응답·본문 검사), `security.ts`(IP·User-Agent·요청 제한) |
 | `server/src/adapters` | 외부 API 하나당 파일 하나. 서울 API 공통 처리는 `seoulApi.ts` |
@@ -24,6 +25,15 @@
 - 항상 `apiError(c, status, message?, code?)` (`http/respond.ts`)로 보낸다. `c.json({ error }, 4xx)`를 직접 쓰지 않는다.
 - `error`는 앱이 분기하는 **코드**(대문자·밑줄). 뒤에 `:설명`을 붙일 수 있다 (`MISSING_KEY:DATA_GO_KR_KEY`).
 - `message`는 사람이 읽는 문장. 앱은 `message`가 있으면 그대로 보여 준다.
+
+### 앱 로그인 확인
+- 라우트는 `requireApp(authenticate, ...)` (`http/appAuth.ts`)로 막는다. `c.var.keyringId`가 생긴다.
+- `NO_TOKEN`은 `TOKEN_INVALID`로 알린다(`authErrorCode`). 앱이 토큰을 갱신해 다시 시도하게 하려는 것이다.
+
+### 위젯
+- 위젯은 서버가 만든다 (ARCHITECTURE D2). 만드는 코드는 `@moida/shared`의 `renderAll`·`previewOne` 하나뿐이다.
+- 서버(`widgets/render.ts`)는 그 위에 호출 한도(`quotaCall`)와 마지막 위젯 보관(KV)만 더한다.
+- 새 기능의 어댑터는 서버(`adapters/index.ts`)에 반드시 등록한다. 등록 전 둘러보기에 쓸 가짜 데이터는 `front/src/core/adapters/local`에 둔다.
 
 ### 요청 본문
 - `parseBody(c, zodSchema)`로 검사한다. 실패하면 400 `BAD_REQUEST`와 어느 칸이 틀렸는지 알려 주는 `message`가 나간다.
@@ -64,18 +74,34 @@
 - 오류 코드는 `isCode(e, 'CODE')`로 확인한다. 코드 뒤에 `:설명`이 붙어 있어도 앞부분만 비교한다.
 - 새 오류 코드가 생기면 `MESSAGES`에 문구를 넣는다.
 - 서버 응답 타입은 `@moida/shared`에서 가져온다. 앱 안에 같은 interface를 다시 선언하지 않는다.
+- 위젯은 `WidgetSource`(`core/widgets.ts`)에서만 받는다. 런타임에서 정의서를 직접 실행하지 않는다.
+  - 등록 후: `serverWidgetSource`
+  - 등록 전: `LocalWidgetSource` (가짜 데이터)
+- 앱은 외부 API를 직접 부르지 않는다. 날씨·사용자 API 등도 서버 어댑터가 부른다.
+- 키링 연결은 `BaseLink`(`core/bridge/types.ts`)를 상속한다. 상태는 `setState`·`setInfo`로만 바꾼다.
+- 로그인에 따라 켜고 끄는 것은 `LoginWatcher`(`core/server/login.ts`)에 넣는다. `session.subscribe`를 직접 쓰지 않는다.
 
-## 4. 관리자 화면 (admin)
+## 4. 안드로이드 (moida_android)
+
+- 브릿지 메서드는 `bridge.handleAsync(method, scope) { params -> JSONObject }`로 등록한다.
+  - 실패는 `throw BridgeException(code)`로 알린다. BLE 오류(`BleError`)도 이것을 상속한다.
+  - 콜백 API는 suspend로 감싸서 쓴다 (`Permissions.request`, `Push.token`).
+- 앱 전체에 하나인 객체는 `companion object : AppSingleton<T>(::T)`로 만든다.
+- 네이티브는 키링 메시지 형식을 모른다. 서버가 만든 바이트(`GET /widgets`의 `sync`·`message`)를 프레임으로 나눠 보내기만 한다.
+- 프레임 나누기를 바꾸면 `shared/test-vectors/frames.json`도 고친다. 웹(vitest)과 안드로이드(`FramesTest`) 테스트가 같은 파일을 읽는다.
+- 확인: `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` (JAVA_HOME = Android Studio의 jbr)
+
+## 5. 관리자 화면 (admin)
 
 - 상태 표시는 `<Badge value={원래 값} />`로 한다. 한국어 이름은 `lib.tsx`의 `LABEL`에 둔다. 번역한 값을 넘기지 않는다.
 - 데이터 읽기는 `useLoad`, 버튼 동작은 `useAction`을 쓴다.
 
-## 5. 임시 코드
+## 6. 임시 코드
 
 - 출시 전에 지울 코드는 파일 첫 줄에 `// ⚠ 임시: <무엇> — <언제 지우나>`를 쓰고, 지우는 방법을 적는다.
 - `grep -rn "⚠ 임시"`로 모두 찾을 수 있어야 한다. 지금 있는 임시 코드: 앱 테스트 게이트 (`server/src/app-api/gate.ts`, `front/src/core/server/gate.ts`, `front/src/ui/GateScreen.tsx`).
 
-## 6. 이름·문서
+## 7. 이름·문서
 
 - 주석과 사용자 문구는 한국어. 앱 문구는 "~해요/~하세요", 관리자 문구는 "~합니다".
 - 파일 맨 위 주석에는 이 파일이 **무엇을 왜** 하는지 적는다. 엔드포인트 목록이 있는 라우터는 경로를 주석에 적는다.

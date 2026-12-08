@@ -1,6 +1,6 @@
 // 화면에 쓰는 시간 계산. 모두 기기가 스스로 하는 계산이다 (폰 연결이 끊겨도 동작).
 
-import type { TrackKind, Widget } from '../protocol';
+import type { TrackKind, Widget } from '@moida/shared';
 
 export const IMMINENT_SEC = 60;   // 이보다 적게 남으면 "곧 도착"
 export const ARRIVED_SEC = 30;    // 도착 후 이만큼 "도착" 표시

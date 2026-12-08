@@ -34,7 +34,9 @@ export function StartScreen({ s, onConfig, onOffline }: { s: Services; onConfig:
       try {
         const me = await s.api.me();
         s.session.patch({ name: me.name, email: me.email, emailVerified: me.emailVerified });
-        if (s.storage.getItem(LAST_LINK_KEY) === 'virtual') await s.runtime.connect('virtual');
+        // 전에 쓰던 키링에 다시 연결 (앱이면 네이티브가 이미 붙잡고 있는 연결을 그대로 받는다)
+        const last = s.storage.getItem(LAST_LINK_KEY);
+        if (last === 'virtual' || (last === 'native' && s.runtime.availableLinks().includes('native'))) void s.runtime.connect(last);
         go(me.emailVerified ? '/home' : '/register/profile?emailOnly=1', { replace: true });
       } catch (e) {
         // 세션을 잃었으면 api가 이미 안내 화면으로 보냈다. 그 밖(네트워크 등)은 저장된 설정으로 계속

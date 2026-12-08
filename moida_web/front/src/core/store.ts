@@ -1,4 +1,4 @@
-import type { InstalledFunction } from './functions/types';
+import type { InstalledFunction } from '@moida/shared';
 
 const KEY = 'moida.installed.v1';
 

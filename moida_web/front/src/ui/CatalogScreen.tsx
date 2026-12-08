@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { CATALOG } from '../core/functions/catalog';
-import { CATEGORY_LABEL, type Category } from '../core/functions/types';
+import { CATALOG } from '@moida/shared';
+import { CATEGORY_LABEL, type Category } from '@moida/shared';
 
 interface Props {
   onBack: () => void;

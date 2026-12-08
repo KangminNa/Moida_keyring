@@ -1,7 +1,7 @@
 // 픽셀 그림: 버스, 정류장 표지판, 열차, 날씨 아이콘, 블루투스.
 // 크기는 docs/SCREENS.md §4-1 기준.
 
-import { ICON } from '../protocol';
+import { ICON } from '@moida/shared';
 import type { Bitmap } from './bitmap';
 
 export const BUS_W = 22;

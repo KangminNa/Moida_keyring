@@ -1,12 +1,15 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { RoutingAdapterClient } from './core/adapters/client';
+import { LocalAdapterClient } from './core/adapters/client';
 import { WebRuntime } from './core/runtime';
+import { serverWidgetSource } from './core/widgets';
 import { ServerApi } from './core/server/api';
 import { SessionStore } from './core/server/session';
 import { FunctionSync } from './core/server/sync';
 import { NoticeService } from './core/server/notices';
 import { PushService } from './core/server/push';
+import { BackgroundFeed } from './core/server/feed';
+import { LoginWatcher } from './core/server/login';
 import { NativeBridge } from './core/bridge/native';
 import { App } from './ui/App';
 import { Gate } from './ui/GateScreen';
@@ -23,14 +26,22 @@ const api = new ServerApi(apiUrl, session, (code) =>
   go(code === 'NO_SESSION' ? '/welcome' : `/replaced?code=${encodeURIComponent(code)}`, { replace: true }),
 );
 
-// 버스·지하철·날씨는 서버 어댑터(키·캐시·한도), 키링 등록 전에는 앱 안 가짜 데이터
-const adapters = new RoutingAdapterClient((name, params) => api.adapter(name, params), () => !!session.get());
-const runtime = new WebRuntime(adapters, storage);
+// 등록 전 둘러보기용 가짜 데이터 (등록 후 위젯은 서버가 만든다)
+const adapters = new LocalAdapterClient();
+// 네이티브 브릿지 (브라우저에서는 available=false → 푸시·네이티브 BLE는 조용히 꺼짐)
+const bridge = new NativeBridge();
+const runtime = new WebRuntime(adapters, storage, bridge);
 runtime.mirror.raster = raster;   // 미리보기 화면에 글자를 그리는 변환기
 const sync = new FunctionSync(runtime, api, () => !!session.get());
+// 로그인(키링 등록)하면: 위젯은 서버가 만들고, 앱이 백그라운드일 때는 네이티브가 서버 위젯을 키링에 보낸다(위젯 전용 토큰).
+// 등록 전 둘러보기에서는 앱 안 가짜 데이터로
+const serverWidgets = serverWidgetSource(api);
+const feed = new BackgroundFeed(bridge, api);
+const login = new LoginWatcher(session, [
+  { onLogin: () => runtime.setWidgetSource(serverWidgets), onLogout: () => runtime.setWidgetSource(null) },
+  { onLogin: () => void feed.ensure(), onLogout: () => void feed.clear() },
+]);
 const notices = new NoticeService(api, runtime, storage);
-// 네이티브 브릿지 (브라우저에서는 available=false → 푸시 기능은 조용히 꺼짐)
-const bridge = new NativeBridge();
 const push = new PushService(bridge, api, storage, {
   onOpened: (data) => {
     if (data.type === 'notice') {
@@ -48,6 +59,7 @@ let started = false;
 const start = () => {
   if (started) return;
   started = true;
+  login.start();
   runtime.start();
   sync.start();
   void push.ready();

@@ -2,7 +2,7 @@
 // - access token이 곧 만료되면 먼저 갱신, 401 TOKEN_INVALID면 한 번 갱신 후 재시도
 // - 세션이 끊겼으면(SESSION_REPLACED 등) 저장된 세션을 지우고 onSessionLost로 알린다
 
-import { fail, type AdapterParams, type AdapterResponse, type BusStop, type SubwayLine } from '@moida/shared';
+import { type BusStop, type PreviewedWidget, type RenderedWidgets, type SubwayLine } from '@moida/shared';
 import type { SessionStore, Tokens } from './session';
 import { GATE_HEADER, gateToken, onGateRejected } from './gate';
 
@@ -144,17 +144,18 @@ export class ServerApi {
     return this.call<{ ok: true }>('PUT', '/phones/me/push', { token, platform });
   }
 
-  /** 서버 어댑터 호출 (로그인 필요, 키링별 하루 한도). 오류도 어댑터 응답 형식으로 돌려준다 */
-  async adapter(name: string, params: AdapterParams): Promise<AdapterResponse> {
-    try {
-      return await this.call<AdapterResponse>('GET', `/adapters/${encodeURIComponent(name)}?${new URLSearchParams(params)}`);
-    } catch (e) {
-      if (e instanceof ApiError) {
-        const ttl = typeof e.data.ttl === 'number' ? e.data.ttl : 60;
-        return { ...fail(e.code, ttl), data: e.data.data as Record<string, unknown> | undefined };
-      }
-      throw e;
-    }
+  /** 서버가 만든 이 키링의 위젯 전체 (docs/ARCHITECTURE.md D2) */
+  widgets() {
+    return this.call<RenderedWidgets>('GET', '/widgets');
+  }
+  /** 설치 전·설정 바꿀 때 미리보기: 서버가 위젯 하나를 만들어 준다 (위젯 칸 = 0) */
+  previewWidget(functionId: string, settings: Record<string, string>) {
+    return this.call<PreviewedWidget>('POST', '/widgets/preview', { functionId, settings });
+  }
+
+  /** 네이티브 백그라운드 갱신용 위젯 토큰 (GET /widgets만 쓸 수 있다) */
+  feedToken() {
+    return this.call<{ token: string; expiresAt: number }>('POST', '/widgets/feed-token');
   }
 
   // ---- 설정 화면 검색 (로그인 필요) ----

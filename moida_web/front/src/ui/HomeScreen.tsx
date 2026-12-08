@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { codeMessage } from '../core/server/errors';
 import type { KeyRuntime, RuntimeSnapshot } from '../core/runtime';
-import { findDefinition } from '../core/functions/catalog';
-import { DEVICE_WIDGET_MAX } from '../core/protocol';
+import { findDefinition } from '@moida/shared';
+import { DEVICE_WIDGET_MAX } from '@moida/shared';
 import type { LinkKind } from '../core/bridge/types';
 import { LiveKeyring } from './OledScreen';
 import { Logo } from './Logo';

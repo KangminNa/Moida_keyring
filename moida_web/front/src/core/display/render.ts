@@ -2,7 +2,7 @@
 // 배치는 docs/SCREENS.md와 시안(https://claude.ai/artifact/37LY3QdmgCj7r38us6TMPH)을 따른다.
 // 펌웨어 렌더러도 같은 규칙으로 구현한다.
 
-import { FLAG, decodeRow, type Alert, type Widget } from '../protocol';
+import { FLAG, decodeRow, type Alert, type Widget } from '@moida/shared';
 import { Bitmap, SCREEN_W, type TextRasterizer } from './bitmap';
 import {
   WEEKDAY,

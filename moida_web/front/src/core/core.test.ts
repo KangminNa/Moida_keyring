@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import frameVectors from '../../../shared/test-vectors/frames.json';
 import {
   ACK,
   FLAG,
@@ -13,13 +14,13 @@ import {
   encodeWidgetPut,
   toFrames,
   type Widget,
-} from './protocol';
+} from '@moida/shared';
 import { KeyringEmulator } from './emulator';
 import { nullRasterizer } from './display/bitmap';
 import { arrivalState, daysUntil, ddayLabel, formatDuration, staleText, stopsText, trackFront } from './display/format';
 import { renderWidget, type RenderContext } from './display/render';
-import { buildWidget, interpolate, resolveRaw } from './functions/template';
-import { CATALOG, findDefinition } from './functions/catalog';
+import { buildWidget, interpolate, resolveRaw } from '@moida/shared';
+import { CATALOG, findDefinition } from '@moida/shared';
 import { WebRuntime } from './runtime';
 import { MemoryStorage } from './store';
 import type { AdapterClient } from './adapters/types';
@@ -27,6 +28,14 @@ import type { AdapterClient } from './adapters/types';
 const NOW = 1_764_900_000;
 const KST = 540;
 const BUS_TRACK = { endX: 116, minX: 26, spacing: 24, slots: 4 };
+
+describe('frames (공용 테스트 벡터: shared/test-vectors/frames.json, 안드로이드 FramesTest와 같은 값)', () => {
+  const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  const bytes = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
+  it('matches the shared vectors', () => {
+    for (const c of frameVectors.cases) expect(toFrames(bytes(c.msg), c.seq, c.chunk).map(hex)).toEqual(c.frames);
+  });
+});
 
 describe('protocol v1', () => {
   it('encodes WIDGET_PUT in the documented byte layout', () => {
@@ -306,6 +315,41 @@ describe('runtime', () => {
     await expect(rt.install('custom-text', {})).rejects.toThrow('첫 줄');
     await expect(rt.install('notification', {})).rejects.toThrow();
     rt.stop();
+  });
+
+  it('uses server-made widgets after login (D2)', async () => {
+    const storage = new MemoryStorage();
+    const rt = new WebRuntime(adapters, storage);
+    const a = await rt.install('custom-text', { title: 'LOCAL' });
+    const base = rt.getSnapshot().status[a.instanceId].widget!;
+    rt.stop();
+
+    // 다른 세션(로그인 후): 위젯은 서버가 만든다
+    const rt2 = new WebRuntime({ call: async () => { throw new Error('앱 안에서 만들면 안 됨'); } }, storage);
+    const calls: string[] = [];
+    rt2.setWidgetSource({
+      async all() {
+        calls.push('all');
+        return {
+          serverTime: NOW,
+          nextRefreshSec: 300,
+          items: [{ instanceId: a.instanceId, functionId: 'custom-text', slot: a.widgetId, widget: { ...base, title: 'SERVER' }, message: null, ttl: null }],
+        };
+      },
+      async one(functionId, settings) {
+        calls.push(`one:${functionId}`);
+        return { widget: { ...base, id: 0, title: settings.title }, message: null, ttl: null };
+      },
+    });
+    rt2.start();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(rt2.mirror.widgets().map((w) => w.title)).toEqual(['SERVER']);
+
+    const b = await rt2.install('custom-text', { title: 'NEW' });
+    expect(b.widgetId).toBe(1);
+    expect(rt2.mirror.widgets().find((w) => w.id === 1)?.title).toBe('NEW');   // 서버 미리보기를 칸 1로
+    expect(calls).toEqual(['all', 'one:custom-text']);
+    rt2.stop();
   });
 
   it('persists installed functions', async () => {

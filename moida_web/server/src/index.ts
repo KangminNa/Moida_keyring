@@ -20,6 +20,8 @@ import { ConfigStore } from './settings/configs';
 import { AdminGuard, adminGuard, securityLogger } from './admin/guard';
 import { AppGate, gateMiddleware, gateRoutes } from './app-api/gate';
 import { lookupRoutes } from './lookup/transit';
+import { widgetRoutes } from './widgets/routes';
+import { AdapterRunner } from './adapters/runner';
 import { SecretStore } from './settings/secrets';
 import type { Context } from 'hono';
 
@@ -33,10 +35,14 @@ const db = createDb(env.DATABASE_URL);
 const masterKey = parseMasterKey(env.SECRETS_MASTER_KEY);
 const secrets = new SecretStore(db, masterKey);
 const signer = new TokenSigner(masterKey);
+// 네이티브 백그라운드 갱신용 위젯 토큰: 다른 키로 서명해 access token 자리에는 쓸 수 없다 (widgets/routes.ts)
+const feedSigner = new TokenSigner(masterKey, 'widget-feed-token');
+const FEED_TOKEN_DAYS = 30;
 const configs = new ConfigStore(db);
 const kv = createKv(env.REDIS_URL);   // Redis 또는 메모리
 const cache = new AdapterCache(kv.kv);
 const limiter = new RateLimiter(kv.kv);
+const runner = new AdapterRunner(adapters, cache, secrets, configs);
 const throttle = new LoginThrottle(kv.kv);
 const guard = new AdminGuard(kv.kv);
 const securityLog = securityLogger(db);
@@ -60,6 +66,19 @@ const appAuthenticate = async (c: Context) => {
   const r = await authenticate(db, signer, c.req.header('authorization'));
   return r.ok ? ({ ok: true, keyringId: r.principal.keyringId } as const) : r;
 };
+const feedTokens = {
+  async authenticate(c: Context) {
+    const r = await authenticate(db, feedSigner, c.req.header('authorization'));
+    return r.ok ? ({ ok: true, keyringId: r.principal.keyringId } as const) : r;
+  },
+  async issue(c: Context) {
+    const r = await authenticate(db, signer, c.req.header('authorization'));
+    if (!r.ok) return r;
+    const expiresAt = Math.floor(Date.now() / 1000) + FEED_TOKEN_DAYS * 86400;
+    const { sessionId: sid, keyringId: kid, phoneId: pid } = r.principal;
+    return { ok: true, token: feedSigner.sign({ sid, kid, pid, exp: expiresAt }), expiresAt } as const;
+  },
+};
 
 // ---- 공개 서버: 앱이 부르는 API. /admin은 없다 ----
 const publicApp = createApp({
@@ -74,6 +93,8 @@ const publicApp = createApp({
     : { middleware: async (_c, next) => next(), routes: gateRoutes({ db, gate: appGate, throttle, configs, log: securityLog, enabled: false }) },
   authenticate: appAuthenticate,
   lookup: lookupRoutes({ kv: kv.kv, secrets, configs, limiter, authenticate: appAuthenticate }),
+  runner,
+  widgets: widgetRoutes({ db, kv: kv.kv, runner, limiter, authenticate: appAuthenticate, feed: feedTokens }),
 });
 const publicServer = serve({ fetch: publicApp.fetch, port: env.PORT, hostname: env.HOST }, (info) => {
   console.log(`app API    http://${env.HOST}:${info.port} (mail: ${env.MAIL_TRANSPORT}, trust proxy: ${env.TRUST_PROXY}, kv: ${kv.status().backend}, gate: ${env.APP_GATE})`);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { findDefinition } from '../core/functions/catalog';
-import type { InstalledFunction, SettingDef } from '../core/functions/types';
+import { findDefinition } from '@moida/shared';
+import type { InstalledFunction, SettingDef } from '@moida/shared';
 import type { Bitmap } from '../core/display/bitmap';
 import { renderWidget } from '../core/display/render';
 import { withDefaults, type KeyRuntime } from '../core/runtime';

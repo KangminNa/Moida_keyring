@@ -110,6 +110,14 @@ export function PrepareScreen({ s, app }: { s: Services; app: AppState }) {
       </ol>
       <h2>어떤 키링을 등록할까요?</h2>
       <ul className="cards">
+        {kinds.includes('native') && (
+          <li className="card">
+            <button className="card-main" onClick={() => choose('native')}>
+              <span className="card-title">내 키링</span>
+              <span className="card-sub">블루투스로 연결합니다. 앱이 꺼져 있어도 연결을 유지해요.</span>
+            </button>
+          </li>
+        )}
         {kinds.includes('web-bluetooth') && (
           <li className="card">
             <button className="card-main" onClick={() => choose('web-bluetooth')}>
@@ -127,7 +135,7 @@ export function PrepareScreen({ s, app }: { s: Services; app: AppState }) {
           </li>
         )}
       </ul>
-      {!webBluetoothAvailable() && (
+      {!webBluetoothAvailable() && !kinds.includes('native') && (
         <p className="muted small">
           {s.platform === 'android' || s.platform === 'ios'
             ? '앱에서 실제 키링을 연결하는 기능은 준비 중이에요. 지금은 휴대폰 Chrome 브라우저에서 등록할 수 있어요.'
@@ -153,14 +161,15 @@ export function ScanScreen({ s, app }: { s: Services; app: AppState }) {
     if (!kind) return;
     setBusy(true);
     setError(null);
-    await s.runtime.connect(kind);
+    const why = await s.runtime.connect(kind);
     setBusy(false);
     const link = s.runtime.getSnapshot().link;
     if (link.state === 'connected') {
       s.storage.setItem(LAST_LINK_KEY, kind);
       go('/register/confirm');
     } else {
-      setError('키링에 연결하지 못했습니다. 키링이 켜져 있는지, 가까이 있는지 확인해 주세요.');
+      // 사용자가 브라우저 목록을 닫은 경우 등은 일반 안내
+      setError(why && kind === 'native' ? why : '키링에 연결하지 못했습니다. 키링이 켜져 있는지, 가까이 있는지 확인해 주세요.');
     }
   };
 
@@ -182,7 +191,11 @@ export function ScanScreen({ s, app }: { s: Services; app: AppState }) {
             <span /><span /><span />
             <i>🔑</i>
           </div>
-          <p className="muted center">버튼을 누르면 주변 키링 목록이 떠요. <strong>MOIDA-KEY</strong>를 고르세요.</p>
+          <p className="muted center">
+            {kind === 'native'
+              ? <>버튼을 누르면 가장 가까운 <strong>MOIDA-KEY</strong>에 연결해요. 키링을 휴대폰 가까이 두세요.</>
+              : <>버튼을 누르면 주변 키링 목록이 떠요. <strong>MOIDA-KEY</strong>를 고르세요.</>}
+          </p>
           <button className="btn btn-primary btn-block" onClick={connect} disabled={busy}>{busy ? '찾는 중…' : '주변 키링 찾기'}</button>
         </>
       )}

@@ -1,15 +1,16 @@
-import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { authErrorCode, type AppAuthenticate } from './http/appAuth';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { cors } from 'hono/cors';
 import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
-import { fail, type AdapterParams } from '@moida/shared';
+import { fail } from '@moida/shared';
 import { adapters as defaultAdapters } from './adapters';
 import type { ServerAdapter } from './adapters/types';
 import { AdapterCache } from './cache';
+import { AdapterRunner, adapterStatus } from './adapters/runner';
 import { RateLimiter, ipAllowlist, onError, rateLimit } from './http/security';
 import type { ConfigReader } from './settings/configs';
-import type { SecretName, SecretReader } from './settings/secrets';
-import { HOUR_MS, kstDay, secondsToKstMidnight } from './lib/time';
+import type { SecretReader } from './settings/secrets';
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 const HEADERS = ['Content-Type', 'Authorization', 'X-Moida-Gate'];   // X-Moida-Gate: 임시 테스트 게이트 (app-api/gate.ts)
@@ -22,8 +23,7 @@ function bodyMax(configs: ConfigReader): MiddlewareHandler {
   };
 }
 
-/** 앱(키링) 로그인 확인 결과. 실패 코드: NO_TOKEN, TOKEN_INVALID, SESSION_* … */
-export type AppAuthenticate = (c: Context) => Promise<{ ok: true; keyringId: string } | { ok: false; status: 401 | 403; error: string }>;
+export type { AppAuthenticate };
 
 export interface AppDeps {
   corsOrigins: string[];
@@ -32,6 +32,10 @@ export interface AppDeps {
   adapters?: Record<string, ServerAdapter>;
   cache?: AdapterCache;
   limiter?: RateLimiter;
+  /** 어댑터 실행 (없으면 adapters·cache로 만든다). 위젯 만들기와 함께 쓰려면 밖에서 만들어 넘긴다 */
+  runner?: AdapterRunner;
+  /** 키링 위젯 (widgets/routes.ts): 서버가 만든 위젯을 앱 화면과 네이티브(백그라운드)에 준다 */
+  widgets?: Hono<any>;
   /** 앱(WebView)용 API: 키링 등록·세션·이메일·설치 기능·문의 */
   appApi?: Hono<any>;
   /** 앱 로그인 확인 (어댑터 호출 한도용). 없으면(테스트) 확인하지 않는다 */
@@ -53,6 +57,7 @@ export function createApp(deps: AppDeps) {
   const registry = deps.adapters ?? defaultAdapters;
   const cache = deps.cache ?? new AdapterCache();
   const limiter = deps.limiter ?? new RateLimiter();
+  const runner = deps.runner ?? new AdapterRunner(registry, cache, deps.secrets, deps.configs);
   const app = new Hono();
 
   app.onError(onError);
@@ -78,43 +83,27 @@ export function createApp(deps: AppDeps) {
   });
 
   app.get('/adapters/:name', async (c) => {
-    const adapter = registry[c.req.param('name')];
-    if (!adapter) return c.json(fail('UNKNOWN_ADAPTER', 3600), 404);
+    const name = c.req.param('name');
+    if (!runner.has(name)) return c.json(fail('UNKNOWN_ADAPTER', 3600), 404);
     const limits = await deps.configs.get('limits');
 
     // 앱 로그인 확인 → 키링별 하루 호출 한도 (설정 limits.adaptersRequireAuth, adapterCallsPerKeyringPerDay)
     if (deps.authenticate) {
       const who = await deps.authenticate(c);
       if (!who.ok && (who.error !== 'NO_TOKEN' || limits.adaptersRequireAuth)) {
-        return c.json(fail(who.error === 'NO_TOKEN' ? 'TOKEN_INVALID' : who.error, 60), who.status);
+        return c.json(fail(authErrorCode(who.error), 60), who.status);
       }
       if (who.ok) {
-        const q = await limiter.take(`quota:${who.keyringId}:${kstDay()}`, limits.adapterCallsPerKeyringPerDay, 26 * HOUR_MS);
-        if (!q.ok) return c.json(fail('QUOTA_EXCEEDED', secondsToKstMidnight()), 429);
+        const over = await runner.takeQuota(limiter, who.keyringId);
+        if (over) return c.json(over, 429);
       }
     }
-
-    const settings = (await deps.configs.get('adapters'))[adapter.name];
-    if (settings && !settings.enabled) return c.json(fail('ADAPTER_DISABLED', 600), 503);
-    const params: AdapterParams = c.req.query();
-
-    let raw;
-    if (settings?.source === 'mock' && adapter.mock) {
-      // 관리자 화면 > 어댑터 > 출처: 가짜 데이터 — 키·캐시 없이
-      raw = await adapter.mock(params);
-    } else {
-      const secrets: Partial<Record<SecretName, string>> = {};
-      for (const name of adapter.requires ?? []) secrets[name] = await deps.secrets.get(name);
-      const missing = (adapter.requires ?? []).filter((n) => !secrets[n]);
-      if (missing.length) return c.json(fail(`MISSING_KEY:${missing.join(',')}`, 3600), 503);
-      raw = await cache.get(`${adapter.name}|${adapter.cacheKey(params)}`, () => adapter.load(params, { secrets }));
-    }
-    let res = adapter.select ? adapter.select(raw, params) : raw;
-    if (settings?.ttlOverride && res.ok) res = { ...res, ttl: settings.ttlOverride };
-    return c.json(res);
+    const res = await runner.call(name, c.req.query());
+    return c.json(res, adapterStatus(res));
   });
 
   if (deps.lookup) app.route('/lookup', deps.lookup);
+  if (deps.widgets) app.route('/widgets', deps.widgets);
   if (deps.appApi) app.route('/', deps.appApi);
 
   return app;

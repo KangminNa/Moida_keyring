@@ -1,18 +1,21 @@
-// UI가 사용하는 유일한 입구.
-// - WebRuntime: 지금 쓰는 구현. 기능 실행·스케줄링을 JS가 직접 한다 (앱이 화면에 떠 있을 때만 동작).
-// - NativeRuntime(예정): 같은 인터페이스로 설치·설정만 네이티브에 넘기고, 실행과 BLE는 네이티브가 한다 (D1).
-// UI는 어느 쪽인지 몰라도 된다.
+// UI가 사용하는 유일한 입구: 설치 목록·위젯 상태·키링 연결.
+// 위젯은 WidgetSource(core/widgets.ts)에서 받는다: 키링 등록 후에는 서버, 등록 전 둘러보기에서는 앱 안 가짜 데이터.
+// 받는 방식은 하나: 전체를 받아(all) 바뀐 것만 키링에 보내고, 소스가 알려 준 시각(nextRefreshSec)에 다시.
+// 방금 바꾼 기능 하나는 바로 보이도록 one()으로 만든다. 앱이 백그라운드일 때는 네이티브가 서버 응답으로 키링을 갱신한다.
 
 import type { AdapterClient } from './adapters/types';
 import { VirtualLink } from './bridge/virtual';
+import { NativeBleLink } from './bridge/nativeBle';
+import type { NativeBridge } from './bridge/native';
 import { WebBluetoothLink, webBluetoothAvailable } from './bridge/webBluetooth';
 import { PAIRING_UNSUPPORTED } from './bridge/types';
 import type { DeviceIdentity, DeviceLink, LinkKind, LinkState } from './bridge/types';
 import { VirtualIdentity } from './bridge/virtualIdentity';
 import { KeyringEmulator } from './emulator';
-import { findDefinition } from './functions/catalog';
-import { buildWidget, resolveParams } from './functions/template';
-import type { FunctionDefinition, InstalledFunction } from './functions/types';
+import { findDefinition } from '@moida/shared';
+import { markFailed, withDefaults } from '@moida/shared';
+import type { FunctionDefinition, InstalledFunction } from '@moida/shared';
+import { LocalWidgetSource, type WidgetSource } from './widgets';
 import {
   ACK,
   ACK_TEXT,
@@ -26,11 +29,17 @@ import {
   type Alert,
   type DeviceInfo,
   type Widget,
-} from './protocol';
+} from '@moida/shared';
 import { InstalledStore, type KeyValueStorage } from './store';
 
-const MIN_TTL = 10;
 const LOG_MAX = 60;
+/** 위젯 다시 받기: 실패했을 때 간격, 가장 짧은 간격 (초) */
+const RETRY_SEC = 60;
+const MIN_REFRESH_SEC = 15;
+/** 앱에서 바꾼 기능은 서버로 올라갈 때까지(FunctionSync) 서버 응답으로 덮어쓰지 않는다 */
+const LOCAL_EDIT_GRACE_MS = 10_000;
+
+export type { WidgetSource };
 
 export interface InstanceStatus {
   running: boolean;
@@ -63,7 +72,8 @@ export interface KeyRuntime {
   getSnapshot(): RuntimeSnapshot;
   subscribe(cb: () => void): () => void;
   availableLinks(): LinkKind[];
-  connect(kind: LinkKind): Promise<void>;
+  /** 연결. 실패하면 사용자에게 보여 줄 이유를 돌려준다 (성공하면 null) */
+  connect(kind: LinkKind): Promise<string | null>;
   disconnect(): Promise<void>;
   install(functionId: string, settings: Record<string, string>): Promise<InstalledFunction>;
   update(instanceId: string, settings: Record<string, string>): Promise<void>;
@@ -88,11 +98,7 @@ export interface KeyRuntime {
 
 export { PAIRING_UNSUPPORTED } from './bridge/types';
 
-export function withDefaults(def: FunctionDefinition, settings: Record<string, string>): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const s of def.settings) out[s.key] = settings[s.key] ?? s.default ?? '';
-  return out;
-}
+export { withDefaults };
 
 export function validateSettings(def: FunctionDefinition, settings: Record<string, string>): string | null {
   for (const s of def.settings) {
@@ -110,28 +116,49 @@ export class WebRuntime implements KeyRuntime {
   private installed: InstalledFunction[];
   private status: Record<string, InstanceStatus> = {};
   private log: LogEntry[] = [];
-  private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private listeners = new Set<() => void>();
   private snapshot!: RuntimeSnapshot;
   private readonly store: InstalledStore;
   private readonly virtualIdentity: VirtualIdentity;
+  private readonly local: WidgetSource;
+  private source: WidgetSource;
+  private started = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private editedAt = new Map<string, number>();
 
-  constructor(private readonly adapters: AdapterClient, storage: KeyValueStorage) {
+  /** bridge: 네이티브 앱이면 실제 키링 연결(BLE)에 쓴다 (없거나 브라우저면 Web Bluetooth·가상 키링만) */
+  constructor(
+    adapters: AdapterClient,
+    storage: KeyValueStorage,
+    private readonly bridge?: NativeBridge,
+  ) {
     this.store = new InstalledStore(storage);
     this.virtualIdentity = new VirtualIdentity(storage);
     this.installed = this.store.load();
+    this.local = this.source = new LocalWidgetSource(() => this.installed, adapters);
     this.mirror.handle(encodeTimeSync(Math.floor(Date.now() / 1000), -new Date().getTimezoneOffset()));
     this.rebuild();
   }
 
-  /** 저장된 기능을 모두 한 번 실행하고 스케줄을 건다. */
+  /** 위젯을 모두 받고 다음 갱신을 건다. */
   start() {
-    for (const inst of this.installed) if (inst.enabled) void this.run(inst.instanceId);
+    this.started = true;
+    void this.refreshAll();
   }
 
   stop() {
-    this.timers.forEach((t) => clearTimeout(t));
-    this.timers.clear();
+    this.started = false;
+    clearTimeout(this.timer);
+  }
+
+  /** 로그인(키링 등록)하면 서버를, 로그아웃하면 null(앱 안 가짜 데이터)을 넣는다 */
+  setWidgetSource(source: WidgetSource | null) {
+    const next = source ?? this.local;
+    if ((next === this.local) === (this.source === this.local)) return;
+    this.source = next;
+    if (!this.started) return;
+    this.stop();
+    this.start();
   }
 
   // ---- 상태 구독 (React useSyncExternalStore) ----
@@ -169,14 +196,16 @@ export class WebRuntime implements KeyRuntime {
   // ---- 연결 ----
 
   availableLinks(): LinkKind[] {
+    if (this.bridge?.platform === 'android') return ['native', 'virtual'];   // WebView에는 Web Bluetooth가 없다
     return webBluetoothAvailable() ? ['web-bluetooth', 'virtual'] : ['virtual'];
   }
 
-  async connect(kind: LinkKind) {
+  async connect(kind: LinkKind): Promise<string | null> {
     await this.disconnect();
     if (kind === 'web-bluetooth') this.link = new WebBluetoothLink();
     else if (kind === 'virtual') this.link = new VirtualLink(this.mirror, this.virtualIdentity);
-    else throw new Error('native link is not available in this build');
+    else if (kind === 'native' && this.bridge?.available) this.link = new NativeBleLink(this.bridge);
+    else throw new Error('이 환경에서는 앱 키링 연결을 쓸 수 없습니다.');
 
     let prev: LinkState = 'disconnected';
     this.unlistenLink = this.link.onChange(() => {
@@ -195,9 +224,12 @@ export class WebRuntime implements KeyRuntime {
     this.rebuild();
     try {
       await this.link.connect();
+      return null;
     } catch (err) {
-      this.addLog(`연결 실패: ${err instanceof Error ? err.message : err}`, 'error');
+      const why = err instanceof Error ? err.message : String(err);
+      this.addLog(`연결 실패: ${why}`, 'error');
       this.rebuild();
+      return why;
     }
   }
 
@@ -229,7 +261,7 @@ export class WebRuntime implements KeyRuntime {
       if (!inst.enabled) continue;
       const w = this.status[inst.instanceId]?.widget;
       if (w) await this.sendWidget(inst.instanceId, w);
-      else void this.run(inst.instanceId);
+      else void this.refreshOne(inst.instanceId);
     }
     this.rebuild();
   }
@@ -242,56 +274,72 @@ export class WebRuntime implements KeyRuntime {
     }
   }
 
-  // ---- 실행 ----
+  // ---- 위젯 받기 ----
 
-  private schedule(instanceId: string, ttlSec: number) {
-    clearTimeout(this.timers.get(instanceId));
-    const ms = Math.max(MIN_TTL, ttlSec) * 1000;
-    this.timers.set(instanceId, setTimeout(() => void this.run(instanceId), ms));
-    this.setStatus(instanceId, { nextRunAt: Date.now() + ms });
-  }
-
-  /** 정의서를 실행해 위젯을 만든다. 보내지는 않는다. */
-  private async execute(def: FunctionDefinition, widgetId: number, rawSettings: Record<string, string>) {
-    const settings = withDefaults(def, rawSettings);
-    if (!def.fetch) {
-      const widget = buildWidget(def, widgetId, { settings, data: {} }, Math.floor(Date.now() / 1000));
-      return { widget, ttl: null as number | null };
+  /** 전체를 받아 화면 상태를 바꾸고, 바뀐 것만 키링에 보낸다. 다음은 nextRefreshSec 뒤에 한 번 */
+  private async refreshAll() {
+    const source = this.source;
+    clearTimeout(this.timer);
+    let next = RETRY_SEC;
+    try {
+      const r = await source.all();
+      if (this.source !== source) return;
+      next = r.nextRefreshSec;
+      const now = Date.now();
+      for (const item of r.items) {
+        const inst = this.installed.find((i) => i.instanceId === item.instanceId);
+        // 아직 서버에 올라가지 않은 변경(방금 추가·수정·끄기)은 그대로 둔다
+        if (!inst?.enabled || inst.widgetId !== item.slot) continue;
+        if (now - (this.editedAt.get(inst.instanceId) ?? 0) < LOCAL_EDIT_GRACE_MS) continue;
+        const prev = this.status[inst.instanceId]?.widget;
+        this.setStatus(inst.instanceId, { running: false, lastRunAt: now, error: item.error, ...(item.widget ? { widget: item.widget } : {}) });
+        if (item.error) this.addLog(`${findDefinition(inst.functionId)?.name ?? inst.functionId}: ${item.error}`, 'error');
+        if (item.widget && JSON.stringify(item.widget) !== JSON.stringify(prev)) await this.sendWidget(inst.instanceId, item.widget);
+      }
+    } catch (e) {
+      this.addLog(`위젯 받기 실패: ${e instanceof Error ? e.message : String(e)}`, 'error');
     }
-    const res = await this.adapters.call(def.fetch.adapter, resolveParams(def.fetch.params, settings));
-    if (!res.ok) return { error: res.error ?? 'ERROR', ttl: res.ttl };
-    const widget = buildWidget(def, widgetId, { settings, data: res.data ?? {} }, res.fetched_at, res.ttl);
-    return { widget, ttl: res.ttl };
+    if (this.source !== source || !this.started) return;
+    const ms = Math.max(MIN_REFRESH_SEC, next) * 1000;
+    this.timer = setTimeout(() => void this.refreshAll(), ms);
+    for (const inst of this.installed) if (inst.enabled) this.setStatus(inst.instanceId, { nextRunAt: Date.now() + ms });
+    this.rebuild();
   }
 
-  async run(instanceId: string) {
+  /** 방금 바꾼 기능 하나를 바로 만들어 보여 주고 보낸다 */
+  private async refreshOne(instanceId: string) {
     const inst = this.installed.find((i) => i.instanceId === instanceId);
     const def = inst && findDefinition(inst.functionId);
     if (!inst || !def || !inst.enabled) return;
 
     this.setStatus(instanceId, { running: true });
     this.rebuild();
-    const r = await this.execute(def, inst.widgetId, inst.settings);
+    let widget = null;
+    let error: string | undefined;
+    try {
+      const r = await this.source.one(inst.functionId, inst.settings);
+      widget = r.widget ? { ...r.widget, id: inst.widgetId } : null;
+      error = r.widget ? undefined : (r.error ?? '위젯을 만들지 못했어요');
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
 
-    // 실행하는 동안 꺼지거나 삭제됐으면 결과를 버린다
-    const still = this.installed.find((i) => i.instanceId === instanceId);
-    if (!still?.enabled) return;
+    // 만드는 동안 꺼지거나 삭제됐으면 결과를 버린다
+    if (!this.installed.find((i) => i.instanceId === instanceId)?.enabled) return;
 
-    if (r.widget) {
-      this.setStatus(instanceId, { running: false, lastRunAt: Date.now(), error: undefined, widget: r.widget });
-      await this.sendWidget(instanceId, r.widget);
+    if (widget) {
+      this.setStatus(instanceId, { running: false, lastRunAt: Date.now(), error: undefined, widget });
+      await this.sendWidget(instanceId, widget);
     } else {
-      this.setStatus(instanceId, { running: false, lastRunAt: Date.now(), error: r.error });
-      this.addLog(`${def.name}: ${r.error}`, 'error');
-      // 이전 값은 지우지 않고 "갱신 실패" 표시만 켠다 (docs/SCREENS.md §5)
+      this.setStatus(instanceId, { running: false, lastRunAt: Date.now(), error });
+      this.addLog(`${def.name}: ${error}`, 'error');
       const prev = this.status[instanceId]?.widget;
       if (prev && !((prev.flags ?? 0) & FLAG.ERROR)) {
-        const failed = { ...prev, flags: (prev.flags ?? 0) | FLAG.ERROR };
+        const failed = markFailed(prev);
         this.setStatus(instanceId, { widget: failed });
         await this.sendWidget(instanceId, failed);
       }
     }
-    if (def.trigger.type === 'interval' && r.ttl !== null) this.schedule(instanceId, r.ttl);
     this.rebuild();
   }
 
@@ -335,7 +383,9 @@ export class WebRuntime implements KeyRuntime {
 
   // ---- 설치·관리 ----
 
-  private persist() {
+  /** edited: 앱에서 방금 바꾼 기능 (서버로 올라가기 전에 서버 응답으로 덮어쓰지 않게) */
+  private persist(edited?: string) {
+    if (edited) this.editedAt.set(edited, Date.now());
     this.store.save(this.installed);
   }
 
@@ -359,10 +409,10 @@ export class WebRuntime implements KeyRuntime {
       createdAt: Date.now(),
     };
     this.installed.push(inst);
-    this.persist();
+    this.persist(inst.instanceId);
     this.addLog(`${def.name} 추가`);
     this.rebuild();
-    await this.run(inst.instanceId);
+    await this.refreshOne(inst.instanceId);
     return inst;
   }
 
@@ -374,22 +424,20 @@ export class WebRuntime implements KeyRuntime {
     const err = validateSettings(def, merged);
     if (err) throw new Error(err);
     inst.settings = merged;
-    this.persist();
+    this.persist(instanceId);
     this.rebuild();
-    await this.run(instanceId);
+    await this.refreshOne(instanceId);
   }
 
   async setEnabled(instanceId: string, enabled: boolean) {
     const inst = this.installed.find((i) => i.instanceId === instanceId);
     if (!inst || inst.enabled === enabled) return;
     inst.enabled = enabled;
-    this.persist();
+    this.persist(instanceId);
     if (enabled) {
       this.rebuild();
-      await this.run(instanceId);
+      await this.refreshOne(instanceId);
     } else {
-      clearTimeout(this.timers.get(instanceId));
-      this.timers.delete(instanceId);
       this.setStatus(instanceId, { nextRunAt: undefined, running: false });
       await this.deliver(encodeWidgetDel(inst.widgetId));
       this.rebuild();
@@ -399,8 +447,6 @@ export class WebRuntime implements KeyRuntime {
   async remove(instanceId: string) {
     const inst = this.installed.find((i) => i.instanceId === instanceId);
     if (!inst) return;
-    clearTimeout(this.timers.get(instanceId));
-    this.timers.delete(instanceId);
     this.installed = this.installed.filter((i) => i.instanceId !== instanceId);
     delete this.status[instanceId];
     this.persist();
@@ -410,7 +456,7 @@ export class WebRuntime implements KeyRuntime {
   }
 
   async refresh(instanceId: string) {
-    await this.run(instanceId);
+    await this.refreshOne(instanceId);
   }
 
   async sendAlert(alert: Alert) {
@@ -420,9 +466,11 @@ export class WebRuntime implements KeyRuntime {
   }
 
   async preview(functionId: string, settings: Record<string, string>): Promise<PreviewResult> {
-    const def = findDefinition(functionId);
-    if (!def) return { error: '알 수 없는 기능' };
-    const r = await this.execute(def, 0, settings);
-    return r.widget ? { widget: r.widget } : { error: r.error };
+    try {
+      const r = await this.source.one(functionId, settings);
+      return r.widget ? { widget: r.widget } : { error: r.error ?? '위젯을 만들지 못했어요' };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    }
   }
 }

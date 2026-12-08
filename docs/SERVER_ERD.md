@@ -195,13 +195,13 @@ erDiagram
 | `keyrings` | 회원. 데이터의 주인 | `serial` 유일. `claim_secret_hash`가 바뀌면(공장 초기화) 이전 데이터 삭제 후 새 주인 |
 | `phones` | 앱 설치 1건 | 키링과 직접 연결하지 않고 세션으로 연결 |
 | `keyring_sessions` | (키링, 폰) 로그인 세션 = refresh token | **`revoked_at IS NULL`인 행은 키링당 1개** (부분 유일 인덱스) → 새 폰이 등록하면 이전 세션 `replaced` |
-| `installed_functions` | 키링에 설치한 기능과 설정 | `(keyring_id, slot)` 유일. 설정은 `settings` JSON 하나 (디데이도 여기) |
+| `installed_functions` | 키링에 설치한 기능과 설정 | `(keyring_id, slot)` 유일. 설정은 `settings` JSON 하나 (디데이도 여기). 서버가 이 목록으로 위젯을 만든다(`GET /widgets`). 마지막으로 만든 위젯은 KV `widget:last:<instanceId>`(1일)에 두고 갱신 실패 때 "갱신 실패" 표시로 다시 준다 |
 | `agreements` | 약관 동의 기록 | 키링 초기화 때도 지우지 않음 (법정 보관) |
 | `email_codes` | 이메일 인증 코드 | 코드는 해시만. 키링 초기화 때 삭제 |
 | `inquiries` / `inquiry_messages` | 문의와 답변 | 키링이 삭제돼도 문의는 남음 (`keyring_id` → null) |
 
 ### 기능 카탈로그 (준비만)
-`functions` / `function_versions` — 지금 카탈로그는 앱 코드(`front/src/core/functions/catalog.ts`)에 있다. DB로 옮기면 `installed_functions(function_id, function_version)`에 FK를 건다.
+`functions` / `function_versions` — 지금 카탈로그는 공용 코드(`shared/src/functions/catalog.ts`, 앱·서버 공용)에 있다. DB로 옮기면 `installed_functions(function_id, function_version)`에 FK를 건다.
 
 ### 운영 쪽
 | 테이블 | 역할 | 규칙 |

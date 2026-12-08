@@ -13,13 +13,14 @@ import { subwayLineLabel, stripStation, type BusStop, type SubwayLine } from '@m
 import type { Kv } from '../infra/kv';
 import { rateLimit, type RateLimiter } from '../http/security';
 import { apiError } from '../http/respond';
+import { requireApp, type KeyringEnv } from '../http/appAuth';
 import type { SecretReader } from '../settings/secrets';
 import type { ConfigReader } from '../settings/configs';
 import { normalizeServiceKey } from '../adapters/types';
 import { LINE_ID, LINE_NAME } from '../adapters/seoulSubway';
 import { SEOUL_BUS_BASE, SEOUL_SUBWAY_BASE, UPSTREAM_TIMEOUT_MS, parseBusEnvelope, parseSubwayEnvelope } from '../adapters/seoulApi';
 import { DAY_MS, MINUTE_MS } from '../lib/time';
-import type { AppAuthenticate } from '../app';
+import type { AppAuthenticate } from '../http/appAuth';
 
 export type { BusStop, SubwayLine };
 
@@ -79,19 +80,11 @@ export interface LookupDeps {
   authenticate: AppAuthenticate;
 }
 
-type LookupEnv = { Variables: { keyringId: string } };
-
 export function lookupRoutes(deps: LookupDeps) {
   const { kv, secrets, configs, limiter, authenticate } = deps;
-  const r = new Hono<LookupEnv>();
+  const r = new Hono<KeyringEnv>();
 
-  r.use('*', async (c, next) => {
-    const who = await authenticate(c);
-    // NO_TOKEN도 TOKEN_INVALID로: 앱이 토큰을 갱신해 다시 시도한다
-    if (!who.ok) return apiError(c, who.status, undefined, who.error === 'NO_TOKEN' ? 'TOKEN_INVALID' : who.error);
-    c.set('keyringId', who.keyringId);
-    await next();
-  });
+  r.use('*', requireApp(authenticate));
   r.use('*', rateLimit(limiter, 'lookup', async () => (await configs.get('limits')).lookupPerMinute, (c) => c.get('keyringId')));
 
   /** 캐시 → 없으면 불러와 저장 (실패는 저장하지 않는다) */

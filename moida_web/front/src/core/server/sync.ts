@@ -1,8 +1,8 @@
 // 설치 기능 동기화 (docs/SERVER_ERD.md §5)
-// 기기가 원본, 서버는 사본: 앱에서 바뀌면 서버로 통째로 올린다. 같은 키링을 다시 등록하면 서버 사본을 내려받는다.
+// 설치 목록은 앱에서 바꾸고 서버로 통째로 올린다 (서버는 이 목록으로 위젯을 만든다, GET /widgets). 같은 키링을 다시 등록하면 서버 목록을 내려받는다.
 
-import { findDefinition } from '../functions/catalog';
-import type { InstalledFunction } from '../functions/types';
+import { findDefinition } from '@moida/shared';
+import type { InstalledFunction } from '@moida/shared';
 import type { KeyRuntime } from '../runtime';
 import type { ServerApi, ServerFunction } from './api';
 

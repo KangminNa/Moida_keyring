@@ -114,7 +114,9 @@
 | POST | `/auth/logout` | 이 폰에서 이 키링 등록 해제(세션 폐기) |
 | GET / PATCH | `/keyrings/me` | 키링 정보·이름 변경 |
 | DELETE | `/keyrings/me` | 키링 초기화(서버 데이터 삭제 + 모든 세션 폐기) |
-| GET / PUT | `/keyrings/me/functions` | 설치 기능 동기화 |
+| GET / PUT | `/keyrings/me/functions` | 설치 기능 동기화 (목록은 앱에서 바꾸고 서버에 통째로 올린다) |
+| GET | `/widgets` | 서버가 만든 이 키링의 위젯 전체 `{items:[{instanceId, slot, widget, message(WIDGET_PUT base64), error?, ttl}], serverTime, nextRefreshSec}`. 앱 화면과 네이티브 백그라운드 갱신이 함께 쓴다 |
+| POST | `/widgets/preview` | `{functionId, settings}` → 위젯 하나 (설정 화면 미리보기·방금 바꾼 기능) |
 | PUT | `/keyrings/me/email` | 이메일 등록·변경 → 인증 코드 발송 |
 | POST | `/keyrings/me/email/verify` | 코드 확인 |
 | POST | `/inquiries` | 문의 보내기 (DB 저장 + 운영 메일함 발송 + 접수 확인 메일) |

@@ -3,7 +3,7 @@
 // - 실제 키링에 연결했을 때도 같은 메시지를 넣어 미리보기 화면으로 쓴다.
 // 화면 규칙: docs/SCREENS.md (펌웨어는 아직 1602 LCD·프로토콜 v0이라 이 규칙을 따라 다시 구현해야 한다)
 
-import { ACK, DELETE_ALL, DEVICE_WIDGET_MAX, PROTO_VERSION, decodeMessage, type Alert, type DeviceInfo, type Widget } from './protocol';
+import { ACK, DELETE_ALL, DEVICE_WIDGET_MAX, PROTO_VERSION, decodeMessage, type Alert, type DeviceInfo, type Widget } from '@moida/shared';
 import { nullRasterizer, type Bitmap, type TextRasterizer } from './display/bitmap';
 import { arrivalState } from './display/format';
 import { renderAlert, renderBoot, renderClock, renderPairing, renderWidget, type RenderContext } from './display/render';

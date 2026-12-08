@@ -1,31 +1,22 @@
 import type { KeyringEmulator } from '../emulator';
-import type { DeviceInfo } from '../protocol';
-import type { DeviceIdentity, DeviceLink, LinkState } from './types';
+import { BaseLink, type DeviceIdentity, type LinkState } from './types';
 import type { VirtualIdentity } from './virtualIdentity';
 
 /** 하드웨어 없이 개발할 때 쓰는 가상 키링 연결. 메시지는 에뮬레이터가 처리한다. */
-export class VirtualLink implements DeviceLink {
+export class VirtualLink extends BaseLink {
   readonly kind = 'virtual' as const;
-  state: LinkState = 'disconnected';
-  deviceName: string | null = null;
-  info: DeviceInfo | null = null;
-  private listeners = new Set<() => void>();
 
   constructor(
     private readonly emulator: KeyringEmulator,
     private readonly identity: VirtualIdentity,
-  ) {}
-
-  onChange(cb: () => void) {
-    this.listeners.add(cb);
-    return () => this.listeners.delete(cb);
+  ) {
+    super();
   }
 
   private set(state: LinkState) {
-    this.state = state;
     this.emulator.connected = state === 'connected';
-    this.info = state === 'connected' ? this.emulator.info() : null;
-    this.listeners.forEach((l) => l());
+    if (state === 'connected') this.info = this.emulator.info();
+    this.setState(state);
   }
 
   async connect() {

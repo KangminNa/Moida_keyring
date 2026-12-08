@@ -1,5 +1,5 @@
 import type { FunctionDefinition } from './types';
-import { SUBWAY_LINES, subwayLineLabel } from '@moida/shared';
+import { SUBWAY_LINES, subwayLineLabel } from '../transit';
 
 // 기본 제공 기능 (Level 1) + 커스텀 (Level 2).
 // 지금은 앱에 들어 있지만, 나중에는 서버에서 받아 오는 목록이 된다 (기능 스토어).

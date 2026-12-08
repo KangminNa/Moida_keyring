@@ -1,7 +1,7 @@
 # 웹 ↔ 네이티브 브릿지 약속 (v1)
 
 WebView(front)와 네이티브(Android/iOS)가 주고받는 메시지 형식. JS 쪽 구현은 `moida_web/front/src/core/bridge/native.ts`.
-지금 정의된 것은 **푸시(FCM)** 뿐이다. BLE·저장소도 같은 틀에 메서드만 추가한다.
+지금 정의된 것은 **푸시(FCM)**와 **키링 BLE**다. 저장소 등도 같은 틀에 메서드만 추가한다.
 
 ## 1. 통로
 
@@ -37,6 +37,13 @@ WebView(front)와 네이티브(Android/iOS)가 주고받는 메시지 형식. JS
 | `app.ready` | – | `{}` | 웹 화면 준비 완료. **이때까지 쌓아 둔 이벤트를 보낸다** (특히 알림을 눌러 앱이 열린 경우의 `push.opened`) |
 | `push.requestPermission` | – | `{status: "granted" \| "denied" \| "unavailable"}` | Android 13+는 `POST_NOTIFICATIONS` 권한 요청. 12 이하는 바로 granted. Play 서비스 없으면 unavailable |
 | `push.getToken` | – | `{token: string \| null}` | `FirebaseMessaging.getInstance().token` |
+| `ble.requestPermission` | – | `{status: "granted" \| "denied" \| "off" \| "unavailable"}` | Android 12+ 근처 기기 권한(BLUETOOTH_SCAN·CONNECT), 11 이하 위치 권한. 블루투스가 꺼져 있으면 켜기 창 |
+| `ble.connect` | – | `{name, mtu}` | 이미 연결돼 있으면 그대로. 아니면 전에 쓰던 키링, 없으면 가장 가까운 `MOIDA-KEY`(10초 검색). foreground service 시작. 오류: `NO_PERMISSION` `BLUETOOTH_OFF` `NOT_FOUND` `CONNECT_FAILED` |
+| `ble.disconnect` | – | `{}` | 사용자가 끊음. 다시 연결하지 않고 서비스도 멈춤 |
+| `ble.status` | – | `{state, name}` | |
+| `ble.write` | `{data}` | `{}` | 프레임 하나(base64)를 RX에 응답 있는 쓰기. 프레임 나누기·ACK는 웹(`frames.ts`)이 한다 |
+| `ble.readIdentity` | – | `{value}` | 등록 정보 JSON. 본딩 전이면 본딩 → 안드로이드가 숫자 확인 창. 오류: `BOND_FAILED` `NOT_SUPPORTED`(옛 펌웨어) |
+| `widgets.configure` | `{baseUrl, token, expiresAt, gate}` 또는 `{token: null}` | `{}` | 백그라운드 위젯 갱신용 토큰(서버 `POST /widgets/feed-token`, 30일, `GET /widgets` 전용). 앱을 켤 때·로그인할 때마다 웹이 새로 넘긴다. `null`이면 지움(등록 해제) |
 
 ## 4. 이벤트
 
@@ -45,6 +52,18 @@ WebView(front)와 네이티브(Android/iOS)가 주고받는 메시지 형식. JS
 | `push.tokenRefresh` | `{token}` | `FirebaseMessagingService.onNewToken` |
 | `push.received` | 푸시 `data` 그대로 | 앱이 **켜져 있을 때** 푸시 수신 (`onMessageReceived`). JS가 알림 목록을 새로 받고 키링에도 표시 |
 | `push.opened` | 푸시 `data` 그대로 | 사용자가 알림을 눌러 앱을 열었을 때. JS가 알림 화면(`#/notices`)으로 이동 |
+| `ble.state` | `{state, name?}` | 연결 상태가 바뀔 때 (`connecting` = 끊겨서 다시 연결하는 중 포함) |
+| `ble.notify` | `{data}` | 키링 TX 알림(ACK·HELLO) 한 건, base64 |
+| `widgets.tokenInvalid` | – | 백그라운드 갱신 중 서버가 위젯 토큰을 거절함(세션 끊김 등). 웹이 새 토큰을 받아 `widgets.configure` |
+
+**키링 연결 유지 (Android):** 연결은 `ble/KeyringLink.kt`(앱 전체에 하나)가 갖고, `ble/KeyringService.kt`(foreground service, connectedDevice)가 프로세스를 살려 둔다.
+앱이 백그라운드여도 연결이 유지되고, 끊기면 키링이 다시 보일 때 자동으로 다시 연결한다. 시스템이 프로세스를 죽였다 살리면(START_STICKY) 전에 쓰던 키링에 다시 연결한다.
+**백그라운드 위젯 갱신 (Android, `ble/WidgetFeed.kt`):** 위젯은 서버가 만든다 (ARCHITECTURE D2).
+앱 화면이 떠 있으면 웹이 `GET /widgets`를 받아 키링에 보내고, 앱이 백그라운드·꺼짐이면 이 서비스 안에서 네이티브가 같은 응답을 받아 보낸다
+(서버가 알려 준 `nextRefreshSec`마다). 네이티브는 정의서를 모르고 서버가 준 WIDGET_PUT 바이트(`message`)를 그대로 보낸다.
+네이티브가 다시 맡을 때(앱이 백그라운드로 감·다시 연결됨·칸 구성이 바뀜)는 서버가 준 `sync`(`GET /widgets?tz=분`: 시계 → 전체 삭제) 뒤 모든 위젯, 그 뒤로는 바뀐 칸만. 네이티브는 메시지 형식을 모른다.
+프레임 seq는 웹이 0부터, 네이티브가 128부터 쓴다 (`ble/KeyringMessenger.kt`).
+refresh token은 네이티브에 넘기지 않는다: 두 쪽이 같이 쓰면 서로 교체해 서버가 재사용으로 보고 세션을 끊는다.
 
 ## 5. 서버가 보내는 푸시 내용
 
