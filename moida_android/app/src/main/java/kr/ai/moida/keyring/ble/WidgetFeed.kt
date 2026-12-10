@@ -11,6 +11,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kr.ai.moida.keyring.AppSingleton
+import kr.ai.moida.keyring.BuildConfig
 import kr.ai.moida.keyring.bridge.MoidaBridge
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -35,6 +36,13 @@ class WidgetFeed private constructor(private val ctx: Context) {
         private const val MIN_REFRESH_SEC = 15L
         private const val MAX_REFRESH_SEC = 1800L
         private const val RETRY_SEC = 60L
+
+        /**
+         * 웹이 넘긴 서버 주소를 절대 주소로. 운영 웹은 API가 같은 출처라 ""(또는 "/api" 같은 경로)를 넘길 수 있다
+         * (옛 웹 빌드는 실제로 ""를 넘겼다). 그러면 앱 화면 주소(appUrl = WEB_APP_URL) 기준으로 푼다. 끝의 '/'는 뗀다.
+         */
+        internal fun resolveBaseUrl(baseUrl: String, appUrl: String): String =
+            URL(URL(appUrl), baseUrl.ifEmpty { "/" }).toString().trimEnd('/')
     }
 
     private val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -114,7 +122,7 @@ class WidgetFeed private constructor(private val ctx: Context) {
 
     /** GET /widgets. 토큰이 거절되면 지우고 null */
     private suspend fun fetch(): JSONObject? = withContext(Dispatchers.IO) {
-        val base = prefs.getString("baseUrl", null) ?: return@withContext null
+        val base = resolveBaseUrl(prefs.getString("baseUrl", null) ?: return@withContext null, BuildConfig.WEB_APP_URL)
         val token = prefs.getString("token", null) ?: return@withContext null
         val tz = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
         val conn = URL("$base/widgets?tz=$tz").openConnection() as HttpURLConnection
