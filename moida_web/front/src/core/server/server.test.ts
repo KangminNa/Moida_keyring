@@ -4,6 +4,8 @@ import { ServerApi } from './api';
 import { SessionStore } from './session';
 import { fromServer, toServer } from './sync';
 import { LoginWatcher } from './login';
+import { BackgroundFeed, absoluteBaseUrl } from './feed';
+import { NativeBridge } from '../bridge/native';
 import { WebRuntime } from '../runtime';
 import { VirtualIdentity } from '../bridge/virtualIdentity';
 import type { AdapterClient } from '../adapters/types';
@@ -151,5 +153,32 @@ describe('LoginWatcher', () => {
     session.clear();
     expect(events).toEqual(['in', 'out']);
     w.stop();
+  });
+});
+
+describe('BackgroundFeed', () => {
+  it('서버 주소를 절대 주소로 바꾼다 (네이티브는 페이지 주소를 모른다)', () => {
+    const page = 'https://keyring.moida.ai.kr/#/home';
+    expect(absoluteBaseUrl('', page)).toBe('https://keyring.moida.ai.kr');           // 운영: 같은 출처
+    expect(absoluteBaseUrl('/api', page)).toBe('https://keyring.moida.ai.kr/api');
+    expect(absoluteBaseUrl('/api/', page)).toBe('https://keyring.moida.ai.kr/api');
+    expect(absoluteBaseUrl('http://localhost:8787', 'http://localhost:5173/')).toBe('http://localhost:8787');  // 개발
+    expect(absoluteBaseUrl('http://localhost:8787/', 'http://localhost:5173/')).toBe('http://localhost:8787');
+  });
+
+  it('widgets.configure에 절대 주소를 넘긴다', async () => {
+    const sent: { method: string; params: Record<string, unknown> }[] = [];
+    const w: Record<string, unknown> = {};
+    w.MoidaAndroid = {
+      postMessage(json: string) {
+        const { id, method, params } = JSON.parse(json);
+        sent.push({ method, params });
+        queueMicrotask(() => (w.__moidaBridge as { receive(m: unknown): void }).receive({ id, ok: true, result: {} }));
+      },
+    };
+    const api = { baseUrl: '', feedToken: async () => ({ token: 't', expiresAt: 123 }) };
+    const feed = new BackgroundFeed(new NativeBridge(w), api, () => 'https://keyring.moida.ai.kr/');
+    await feed.ensure();
+    expect(sent).toEqual([{ method: 'widgets.configure', params: { baseUrl: 'https://keyring.moida.ai.kr', token: 't', expiresAt: 123, gate: null } }]);
   });
 });

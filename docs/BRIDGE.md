@@ -48,7 +48,7 @@ WebView(front)와 네이티브(Android/iOS)가 주고받는 메시지 형식. JS
 | `notify.configure` | `{enabled?, senderOnly?, apps?}` | `notify.status`와 같음 | 준 값만 바꾼다. 네이티브에 저장(백그라운드에서 읽음) |
 | `notify.openAccess` | – | `{}` | 알림 접근 설정 화면을 띄운다. 돌아오면 웹이 `notify.status`를 다시 부른다 |
 | `notify.apps` | – | `{apps: [{package, label, icon}]}` | 홈 화면 앱 목록 (`icon` = 72px PNG data URL) |
-| `widgets.configure` | `{baseUrl, token, expiresAt, gate}` 또는 `{token: null}` | `{}` | 백그라운드 위젯 갱신용 토큰(서버 `POST /widgets/feed-token`, 30일, `GET /widgets` 전용). 앱을 켤 때·로그인할 때마다 웹이 새로 넘긴다. `null`이면 지움(등록 해제) |
+| `widgets.configure` | `{baseUrl, token, expiresAt, gate}` 또는 `{token: null}` | `{}` | 백그라운드 위젯 갱신용 토큰(서버 `POST /widgets/feed-token`, 30일, `GET /widgets` 전용). 앱을 켤 때·로그인할 때마다 웹이 새로 넘긴다. `baseUrl`은 절대 주소(웹이 페이지 주소 기준으로 풀어 넘김. 상대 주소가 오면 네이티브가 `WEB_APP_URL` 기준으로 푼다). `null`이면 지움(등록 해제) |
 
 ## 4. 이벤트
 
