@@ -9,3 +9,9 @@ CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
 
 # 키링 등록: 본딩 정보를 NVS에 저장 (재부팅해도 등록한 폰과 다시 숫자 확인 없이 연결)
 CONFIG_BT_NIMBLE_NVS_PERSIST=y
+
+# 키링 화면: 1.3" SH1106 OLED (I2C, SDA 21 / SCL 22). 0.96" SSD1306이면 CONFIG_MOIDA_DISPLAY_SSD1306=y
+CONFIG_MOIDA_DISPLAY_SH1106=y
+
+# 플래시(NVS)에 쓰는 동안에도 I2C 인터럽트가 돌게: 위젯 저장·BLE 본딩 저장 중에 화면 전송이 끊기지 않는다
+CONFIG_I2C_ISR_IRAM_SAFE=y

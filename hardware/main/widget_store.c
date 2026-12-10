@@ -23,6 +23,17 @@ static int     s_alert_n;
 static int     s_alert_seen;        /* 이번 묶음에서 이미 보여 주고 넘긴 수 ("2/3") */
 static int64_t s_alert_since_us;    /* 맨 앞 알림을 보여 주기 시작한 때 (esp_timer 기준, 시계 동기화와 무관) */
 static SemaphoreHandle_t s_lock;
+static SemaphoreHandle_t s_flash;   /* NVS 쓰기 ↔ 화면 전송 */
+
+void flash_guard_take(void)
+{
+    xSemaphoreTake(s_flash, portMAX_DELAY);
+}
+
+void flash_guard_give(void)
+{
+    xSemaphoreGive(s_flash);
+}
 
 static void save_locked(void)
 {
@@ -31,11 +42,13 @@ static void save_locked(void)
         ESP_LOGW(TAG, "nvs open failed");
         return;
     }
+    flash_guard_take();
     nvs_set_u8(h, NVS_VER_KEY, STORE_VERSION);
     esp_err_t err = nvs_set_blob(h, NVS_KEY, s_slots, sizeof(s_slots));
     if (err == ESP_OK) {
         err = nvs_commit(h);
     }
+    flash_guard_give();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "save failed: %s", esp_err_to_name(err));
     }
@@ -45,6 +58,7 @@ static void save_locked(void)
 void widget_store_init(void)
 {
     s_lock = xSemaphoreCreateMutex();
+    s_flash = xSemaphoreCreateMutex();
     memset(s_slots, 0, sizeof(s_slots));
 
     nvs_handle_t h;

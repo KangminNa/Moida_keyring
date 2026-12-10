@@ -78,6 +78,11 @@ typedef struct {
 
 void widget_store_init(void);
 
+/* 플래시(NVS) 쓰기와 화면 전송이 겹치지 않게 하는 잠금.
+ * 플래시에 쓰는 동안 ESP32는 일반 인터럽트를 멈추므로 그때 I2C(OLED) 전송이 끊긴다. 화면을 보내는 쪽이 이것으로 감싼다. */
+void flash_guard_take(void);
+void flash_guard_give(void);
+
 /* 같은 id가 있으면 덮어쓰고, 없으면 빈 칸에 넣는다. 가득 차면 false. */
 bool widget_store_put(const widget_t *w);
 
