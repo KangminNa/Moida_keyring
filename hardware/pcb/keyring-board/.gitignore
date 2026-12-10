@@ -1,0 +1,12 @@
+# 생성 중간물: 주문에는 output/moida-keyring-gerber.zip만 쓴다
+output/gerber/
+output/*.dsn
+output/place.png
+output/routed.png
+output/drc_place.rpt
+__pycache__/
+*.kicad_prl
+*.kicad_pcb-bak
+*-backups/
+fp-info-cache
+*.lck
