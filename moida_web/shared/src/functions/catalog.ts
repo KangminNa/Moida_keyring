@@ -162,9 +162,9 @@ export const CATALOG: FunctionDefinition[] = [
     id: 'notification',
     version: 1,
     name: '스마트폰 알림',
-    description: '카카오톡 같은 앱 알림을 키링에 띄워 줘요.',
+    description: '카카오톡·문자 같은 앱 알림을 키링에 띄워 줘요.',
     category: 'notification',
-    comingSoon: '네이티브 앱 필요 (Android 알림 수집 / iOS는 키링이 ANCS로 직접 수신)',
+    opens: '/settings/notify',   // 폰 알림 설정 화면 (Android 앱의 알림 접근으로 모은다. iOS는 아직 없음)
     settings: [],
     trigger: { type: 'on_notification' },
     display: { template: 'text', fields: {} },

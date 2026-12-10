@@ -404,7 +404,7 @@ export class WebRuntime implements KeyRuntime {
 
   async install(functionId: string, settings: Record<string, string>) {
     const def = findDefinition(functionId);
-    if (!def || def.comingSoon) throw new Error('설치할 수 없는 기능입니다.');
+    if (!def || def.comingSoon || def.opens) throw new Error('설치할 수 없는 기능입니다.');
     const err = validateSettings(def, withDefaults(def, settings));
     if (err) throw new Error(err);
     const inst: InstalledFunction = {

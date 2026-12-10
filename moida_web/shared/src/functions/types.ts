@@ -63,6 +63,8 @@ export interface FunctionDefinition {
   category: Category;
   /** true면 카탈로그에 보이지만 설치할 수 없음 (네이티브 기능 필요 등) */
   comingSoon?: string;
+  /** 위젯을 설치하지 않고 앱의 설정 화면(경로)을 연다. 앱(Android)에서만 열린다 — 예: 스마트폰 알림 */
+  opens?: string;
   settings: SettingDef[];
   /**
    * 설정 화면에서 검색해 고르기 (ui/TransitPicker.tsx). 서버 검색이 안 되면 settings로 직접 입력

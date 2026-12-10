@@ -277,6 +277,14 @@ describe('templates', () => {
   it('catalog ids are unique', () => {
     expect(new Set(CATALOG.map((d) => d.id)).size).toBe(CATALOG.length);
   });
+
+  it('catalog items that open an app screen are not widgets', () => {
+    for (const d of CATALOG.filter((x) => x.opens)) {
+      expect(d.opens).toMatch(/^\/settings\//);
+      expect(d.fetch).toBeUndefined();
+    }
+    expect(findDefinition('notification')?.opens).toBe('/settings/notify');
+  });
 });
 
 describe('runtime', () => {
@@ -288,6 +296,11 @@ describe('runtime', () => {
       return { ok: false, fetched_at: NOW, ttl: 60, error: 'DOWN' };
     },
   };
+
+  it('does not install a catalog item that only opens an app screen', async () => {
+    const rt = new WebRuntime(adapters, new MemoryStorage());
+    await expect(rt.install('notification', {})).rejects.toThrow('설치할 수 없는 기능');
+  });
 
   it('installs, sends to the virtual keyring, and frees widget ids on remove', async () => {
     const rt = new WebRuntime(adapters, new MemoryStorage());

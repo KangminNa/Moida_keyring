@@ -7,11 +7,14 @@ import { Group, Page, Row } from './Page';
 interface Props {
   onBack: () => void;
   onPick: (functionId: string) => void;
+  /** 앱 설정 화면을 여는 항목(opens)을 쓸 수 있는지: Android 앱 안에서만 */
+  canOpen: boolean;
+  onOpen: (path: string) => void;
 }
 
 const ORDER: Category[] = ['transport', 'daily', 'notification', 'custom'];
 
-export function CatalogScreen({ onBack, onPick }: Props) {
+export function CatalogScreen({ onBack, onPick, canOpen, onOpen }: Props) {
   const [q, setQ] = useState('');
   const list = useMemo(() => {
     const k = q.trim().toLowerCase();
@@ -30,18 +33,22 @@ export function CatalogScreen({ onBack, onPick }: Props) {
         if (items.length === 0) return null;
         return (
           <Group key={cat} title={CATEGORY_LABEL[cat]}>
-            {items.map((d) => (
-              <Row
-                key={d.id}
-                icon={<FunctionIcon functionId={d.id} />}
-                title={d.name}
-                sub={d.description}
-                meta={d.comingSoon ? <span className="tag tag-warn">준비 중</span> : undefined}
-                onClick={() => onPick(d.id)}
-                disabled={!!d.comingSoon}
-                className={d.comingSoon ? 'row-off' : ''}
-              />
-            ))}
+            {items.map((d) => {
+              const off = !!d.comingSoon || (!!d.opens && !canOpen);
+              const tag = d.comingSoon ? '준비 중' : d.opens && !canOpen ? 'Android 앱에서' : null;
+              return (
+                <Row
+                  key={d.id}
+                  icon={<FunctionIcon functionId={d.id} />}
+                  title={d.name}
+                  sub={d.description}
+                  meta={tag ? <span className="tag tag-warn">{tag}</span> : undefined}
+                  onClick={() => (d.opens ? onOpen(d.opens) : onPick(d.id))}
+                  disabled={off}
+                  className={off ? 'row-off' : ''}
+                />
+              );
+            })}
           </Group>
         );
       })}

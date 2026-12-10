@@ -87,7 +87,7 @@ export function App({ s }: { s: Services }) {
   }
   if (section === 'notices') return <NoticeScreen s={s} />;
   if (section === 'catalog') {
-    return <CatalogScreen onBack={back} onPick={(functionId) => go(`/setup/${functionId}`)} />;
+    return <CatalogScreen onBack={back} onPick={(functionId) => go(`/setup/${functionId}`)} canOpen={s.phoneNotify.available} onOpen={(path) => go(path)} />;
   }
   if (section === 'setup' && sub) {
     const existing = third ? snap.installed.find((i) => i.instanceId === third) : undefined;
