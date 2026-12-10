@@ -191,9 +191,12 @@ export function toFrames(msg: Uint8Array, seq: number, chunkSize: number): Uint8
 
 // ---- 기기 → 앱 ----
 
+/** HELLO의 display_type: 2 = 128x64 OLED. (1은 예전 1602 LCD가 쓰던 값이라 다시 쓰지 않는다) */
+const DISPLAY_OLED = 2;
+
 export interface DeviceInfo {
   protocol: number;
-  display: 'lcd1602' | 'oled128x64' | 'unknown';
+  display: 'oled128x64' | 'unknown';
   maxWidgets: number;
   timeSynced: boolean;
 }
@@ -210,7 +213,7 @@ export function decodeNotify(b: Uint8Array): Notify {
       type: 'hello',
       info: {
         protocol: b[1],
-        display: b[2] === 1 ? 'lcd1602' : b[2] === 2 ? 'oled128x64' : 'unknown',
+        display: b[2] === DISPLAY_OLED ? 'oled128x64' : 'unknown',
         maxWidgets: b[3],
         timeSynced: b[4] === 1,
       },
@@ -220,7 +223,7 @@ export function decodeNotify(b: Uint8Array): Notify {
 }
 
 export function encodeHello(info: DeviceInfo): Uint8Array {
-  const d = info.display === 'lcd1602' ? 1 : info.display === 'oled128x64' ? 2 : 0;
+  const d = info.display === 'oled128x64' ? DISPLAY_OLED : 0;
   return new Uint8Array([MSG.HELLO, info.protocol, d, info.maxWidgets, info.timeSynced ? 1 : 0]);
 }
 

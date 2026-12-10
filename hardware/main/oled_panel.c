@@ -1,5 +1,4 @@
 #include "sdkconfig.h"
-#if !CONFIG_MOIDA_DISPLAY_LCD1602
 
 #include "oled_panel.h"
 
@@ -110,5 +109,3 @@ void oled_panel_flush(const gfx_t *g)
     }
     s_valid = true;
 }
-
-#endif /* !CONFIG_MOIDA_DISPLAY_LCD1602 */

@@ -95,11 +95,11 @@
 
 ## 5. 펌웨어 (hardware)
 
-- 화면 종류는 `menuconfig > MOIDA KEY > Display`로 고른다. `main.c`는 `display.h`의 함수(무엇을 보여 줄지)만 부른다.
+- 화면은 128×64 OLED 하나다. 컨트롤러(SH1106·SSD1306)는 `menuconfig > MOIDA KEY > Display`로 고른다. `main.c`는 `display.h`의 함수(무엇을 보여 줄지)만 부른다.
 - OLED 화면 배치는 웹 `front/src/core/display/render.ts`·`format.ts`·`sprites.ts`를 C로 옮긴 것(`display_oled.c`)이다. 한쪽을 고치면 다른 쪽도 고친다.
 - 글꼴은 `tools/gen_font.py`로 만든 `main/fonts/moida_fonts.bin`을 쓴다. 손으로 고치지 않는다.
 - 프로토콜 필드를 늘리면 `widget_store.h`의 `STORE_VERSION`을 올린다 (예전 저장값을 버린다).
-- 확인: `idf.py build`를 LCD·OLED 설정 둘 다로.
+- 확인: `idf.py build`.
 
 ## 6. 관리자 화면 (admin)
 

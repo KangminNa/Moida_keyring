@@ -10,16 +10,9 @@
  *
  * secret은 BLE 보안 연결(숫자 확인 + 본딩)이 된 상대에게만 IDENTITY 특성으로 읽힌다 (ble_link.c). */
 
-#include "sdkconfig.h"
-
-/* 서버에 올라가는 하드웨어 정보 (화면 종류는 menuconfig > MOIDA KEY) */
-#if CONFIG_MOIDA_DISPLAY_LCD1602
-#define IDENTITY_HW_MODEL "esp32-lcd1602"
-#define IDENTITY_DISPLAY  "lcd1602"
-#else
+/* 서버에 올라가는 하드웨어 정보 */
 #define IDENTITY_HW_MODEL "esp32-oled12864"
 #define IDENTITY_DISPLAY  "oled128x64"
-#endif
 
 void identity_init(void);
 const char *identity_serial(void);

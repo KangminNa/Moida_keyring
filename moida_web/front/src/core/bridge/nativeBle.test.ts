@@ -26,7 +26,7 @@ function fakeNative(opts: { permission?: string; connectError?: string } = {}) {
           if (f[1] === f[2] - 1) receive({ event: 'ble.notify', data: { data: btoa(String.fromCharCode(0x81, f[0], 0)) } });
           return;
         }
-        if (method === 'ble.readIdentity') return ok({ value: '{"serial":"MK1-ABCDEF","claimSecret":"0123456789abcdef0123","hwModel":"esp32-lcd1602","fwVersion":"0.2.0","display":"lcd1602"}' });
+        if (method === 'ble.readIdentity') return ok({ value: '{"serial":"MK1-ABCDEF","claimSecret":"0123456789abcdef0123","hwModel":"esp32-oled12864","fwVersion":"0.3.0","display":"oled128x64"}' });
         ok({});
       });
     },

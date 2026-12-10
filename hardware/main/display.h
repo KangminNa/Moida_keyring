@@ -4,12 +4,10 @@
 #include <stdint.h>
 #include "widget_store.h"
 
-/* 화면. 무엇을 보여 줄지(위젯·알림·등록 안내)만 정하고, 어떻게 그릴지는 화면 장치마다 다르다.
- *  - display_lcd.c:  1602 LCD (16x2 글자, ASCII만)
- *  - display_oled.c: 128x64 OLED (한글, docs/SCREENS.md 레이아웃)
- * 어느 쪽을 쓸지는 menuconfig > MOIDA KEY > 화면 종류 (Kconfig.projbuild). */
+/* 화면. main.c는 무엇을 보여 줄지(위젯·알림·등록 안내)만 정하고, 그리는 일은 display_oled.c가 한다
+ * (128x64 OLED, 한글, docs/SCREENS.md 레이아웃). 컨트롤러(SH1106·SSD1306)는 menuconfig > MOIDA KEY > 화면 종류. */
 
-#define DISPLAY_TYPE_LCD1602   1
+/* HELLO의 display_type 값. 1은 예전 1602 LCD가 쓰던 값이라 다시 쓰지 않는다 */
 #define DISPLAY_TYPE_OLED12864 2
 
 /* 그릴 때 필요한 기기 상태 */

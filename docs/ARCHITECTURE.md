@@ -140,7 +140,7 @@ WebView가 설치·설정하고 서버가 실행한다 (`@moida/shared`의 카�
 기기 이름: `MOIDA-KEY`. 광고의 제조사 데이터(회사 ID `0xFFFF`) 뒤 6바이트 = serial 뒷자리(ASCII). 모든 정수는 little-endian.
 
 IDENTITY 값(UTF-8 JSON, 앱의 `DeviceIdentity`와 같은 이름):
-`{"serial":"MK1-D5073C","claimSecret":"<base64url 43자>","hwModel":"esp32-lcd1602","fwVersion":"0.3.0","display":"lcd1602"}` (OLED: `esp32-oled12864`, `oled128x64`)
+`{"serial":"MK1-D5073C","claimSecret":"<base64url 43자>","hwModel":"esp32-oled12864","fwVersion":"0.3.0","display":"oled128x64"}`
 등록 규칙(본딩 허용 시점·공장 초기화)은 [APP_DESIGN.md](APP_DESIGN.md) §4.1.
 
 ### 5.2 분할 전송 (프레임)
@@ -187,7 +187,7 @@ IDENTITY 값(UTF-8 JSON, 앱의 `DeviceIdentity`와 같은 이름):
 | 코드 | 이름 | 본문 |
 |---|---|---|
 | `0x81` | ACK | `u8 seq`, `u8 status` (0 성공, 1 형식 오류, 2 저장 공간 부족, 3 크기 초과, 4 알 수 없는 메시지) |
-| `0x82` | HELLO | `u8 proto_ver`, `u8 display_type`(1=LCD1602, 2=OLED128x64), `u8 max_widgets`, `u8 time_synced`. 구독 직후 전송 |
+| `0x82` | HELLO | `u8 proto_ver`, `u8 display_type`(2=OLED128x64. 1은 예전 1602 LCD 값이라 다시 쓰지 않음), `u8 max_widgets`, `u8 time_synced`. 구독 직후 전송 |
 
 예정: `0x83 BUTTON`(버튼 이벤트), `0x84 WAKE`(iOS 앱을 주기적으로 깨우는 신호).
 
@@ -207,21 +207,20 @@ IDENTITY 값(UTF-8 JSON, 앱의 `DeviceIdentity`와 같은 이름):
 | BLE Link | `hardware/main/ble_link.c` | NimBLE GATT 서버, 프레임 조립, ACK/HELLO 전송 |
 | Protocol | `hardware/main/protocol.c` | 메시지 해석 → 위젯 저장소 / 시계 갱신 |
 | Widget Store | `hardware/main/widget_store.c` | 위젯 보관(최대 8개), NVS에 저장해 재부팅 후에도 유지. 알림 대기열(최대 5개) |
-| Display | `hardware/main/display.h` | 무엇을 보여 줄지(위젯·알림·시계·등록 안내). 화면 종류는 `menuconfig > MOIDA KEY > Display` |
-| └ LCD | `display_lcd.c`, `lcd1602.c` | 1602 LCD (16×2, ASCII만) |
-| └ OLED | `display_oled.c`, `gfx.c`, `oled_font.c`, `oled_panel.c` | 128×64 SH1106/SSD1306 (I2C, 기본 SDA 21·SCL 22). 레이아웃은 웹 `core/display/render.ts`를 옮긴 것 (한쪽을 고치면 다른 쪽도) |
-| 글꼴 | `hardware/main/fonts/moida_fonts.bin` | Galmuri9·11·14 (OFL) 한글 11,172자 + 영문·기호, 약 600KB. `hardware/tools/gen_font.py`로 만든다. OLED일 때만 펌웨어에 들어간다 |
+| Display | `hardware/main/display.h` | 무엇을 보여 줄지(위젯·알림·시계·등록 안내). OLED 컨트롤러는 `menuconfig > MOIDA KEY > Display` |
+| └ OLED | `display_oled.c`, `gfx.c`, `oled_font.c`, `oled_panel.c` | 128×64 SH1106(기본)/SSD1306 (I2C, 기본 SDA 21·SCL 22). 레이아웃은 웹 `core/display/render.ts`를 옮긴 것 (한쪽을 고치면 다른 쪽도) |
+| 글꼴 | `hardware/main/fonts/moida_fonts.bin` | Galmuri9·11·14 (OFL) 한글 11,172자 + 영문·기호, 약 600KB. `hardware/tools/gen_font.py`로 만든다 |
 | Main | `hardware/main/main.c` | 250ms 주기로 화면 갱신, `dwell_s`마다 다음 위젯으로 전환, 알림 우선(버튼을 짧게 누르면 닫기) |
 
 **연결이 끊겼을 때의 동작:** 저장된 위젯을 계속 순환하고, COUNTDOWN은 기기 시계로 계속 줄어들며, `expires_at`이 지난 위젯은 건너뛴다.
 
-**화면:** 1602 LCD는 ASCII만 표시할 수 있어서 한글은 `?`로 나온다. OLED(128×64)를 고르면 기기 안의 한글 글꼴로 [SCREENS.md](SCREENS.md) 레이아웃을 그린다 (기기 쪽 템플릿. 카운트다운·디데이를 기기가 계산하므로 비트맵 전송 방식은 쓰지 않는다).
+**화면:** 128×64 OLED에 기기 안의 한글 글꼴로 [SCREENS.md](SCREENS.md) 레이아웃을 그린다 (기기 쪽 템플릿. 카운트다운·디데이를 기기가 계산하므로 비트맵 전송 방식은 쓰지 않는다). (2026-12-10 수정: 처음 쓰던 1602 LCD 지원은 뺐다)
 
 ## 7. 개발 순서
 
 | 단계 | 내용 | 상태 |
 |---|---|---|
-| 1 | ESP32 BLE 수신 + 템플릿 렌더링 (1602 LCD), 키링 등록(보안 연결·IDENTITY) | 구현, 1602 LCD 실기기 확인 |
+| 1 | ESP32 BLE 수신 + 템플릿 렌더링, 키링 등록(보안 연결·IDENTITY) | 구현, 1602 LCD로 실기기 확인 (LCD 지원은 2026-12-10에 뺌) |
 | 2 | Chrome Web Bluetooth 연결 (웹 앱 안) | 구현 |
 | 3 | WebView 앱 (`moida_web/front/`): 기능 추가·설정·미리보기, 가상 키링 | 구현 (브라우저에서 동작 확인) |
 | 3-1 | OLED + 한글 표시 (프로토콜 v1, 펌웨어 0.3.0) | 구현·빌드 완료, OLED 실기기 확인 전 (화면은 PC에서 그려 확인) |

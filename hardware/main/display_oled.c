@@ -1,6 +1,3 @@
-#include "sdkconfig.h"
-#if !CONFIG_MOIDA_DISPLAY_LCD1602
-
 /* ---- 128x64 OLED 화면 ----
  * 위젯·알림·시스템 화면을 그린다. 배치는 docs/SCREENS.md, 웹 미리보기와 같은 규칙
  * (moida_web/front/src/core/display/render.ts·format.ts·sprites.ts를 그대로 옮김: 한쪽을 고치면 다른 쪽도 고친다). */
@@ -686,5 +683,3 @@ void display_factory_reset(int secs_left)
     }
     oled_panel_flush(g);
 }
-
-#endif /* !CONFIG_MOIDA_DISPLAY_LCD1602 */

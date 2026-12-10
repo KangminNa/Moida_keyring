@@ -39,7 +39,7 @@ export const keyrings = pgTable(
     marketingOptInAt: ts('marketing_opt_in_at'),
     hwModel: text('hw_model'),
     fwVersion: text('fw_version'),
-    displayType: text('display_type'),                       // oled128x64 | lcd1602
+    displayType: text('display_type'),                       // oled128x64
     status: text('status').notNull().default('active'),     // active | suspended
     createdAt: createdAt(),
     lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
