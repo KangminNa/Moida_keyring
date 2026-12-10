@@ -20,6 +20,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
+    <!-- 알림 전달에 고를 앱 목록 (notify.apps): 홈 화면에 아이콘이 있는 앱만 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -49,6 +57,16 @@
             android:name=".ble.KeyringService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- 폰 알림 → 키링 (notify/NotificationRelay.kt). 사용자가 설정 > 알림 접근에서 허용해야 붙는다 -->
+        <service
+            android:name=".notify.NotificationRelay"
+            android:exported="false"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <!-- 푸시(FCM). app/google-services.json이 없으면 등록돼 있어도 아무것도 받지 않는다 -->
         <service

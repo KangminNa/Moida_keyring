@@ -130,22 +130,63 @@ class KeyringLink private constructor(private val ctx: Context) {
 
     // ---------------------------------------------------------------- 연결
 
-    /** 키링에 연결한다. 이미 연결돼 있으면 그대로 둔다. 전에 쓰던 키링이 보이면 그것, 아니면 가장 가까운 MOIDA-KEY */
-    suspend fun connect() = connectLock.withLock {
-        if (state == State.CONNECTED) return@withLock
+    /** 주변에서 찾은 키링 (키링 고르기 화면) */
+    data class Found(val address: String, val name: String, val serial: String?, val rssi: Int, val last: Boolean)
+
+    /**
+     * 키링에 연결한다. 이미 연결돼 있으면 그대로 둔다.
+     * address를 주면 그 키링(ble.scan으로 고른 것), 아니면 전에 쓰던 키링이 보이면 그것, 아니면 가장 가까운 MOIDA-KEY.
+     * 다른 키링을 고르면 지금 연결을 끊고 새로 연결한다.
+     */
+    suspend fun connect(address: String? = null) = connectLock.withLock {
+        if (state == State.CONNECTED && (address == null || address == device?.address)) return@withLock
         val adapter = adapter ?: throw BleError("UNAVAILABLE")
         if (!adapter.isEnabled) throw BleError("BLUETOOTH_OFF")
         reconnectJob?.cancel()
+        if (state == State.CONNECTED) {
+            gatt?.disconnect()
+            closeGatt()
+        }
         wanted = true
         setState(State.CONNECTING)
         try {
-            open(findDevice(adapter), autoConnect = false, timeoutMs = CONNECT_MS)
+            val dev = if (address != null) {
+                if (!BluetoothAdapter.checkBluetoothAddress(address)) throw BleError("NOT_FOUND")
+                adapter.getRemoteDevice(address)
+            } else {
+                findDevice(adapter)
+            }
+            open(dev, autoConnect = false, timeoutMs = CONNECT_MS)
         } catch (e: Exception) {
             closeGatt()
             wanted = false
             setState(State.DISCONNECTED)
             throw if (e is BleError) e else BleError("CONNECT_FAILED", e.message)
         }
+    }
+
+    /** 주변 키링 목록 (가까운 순). 연결 중에도 부를 수 있다 */
+    suspend fun scan(ms: Long): List<Found> {
+        val adapter = adapter ?: throw BleError("UNAVAILABLE")
+        if (!adapter.isEnabled) throw BleError("BLUETOOTH_OFF")
+        val last = prefs.getString(KEY_LAST, null)
+        val found = runScan(adapter, ms.coerceIn(1_000L, SCAN_MS)) { false }
+        val list = found.values.map { r ->
+            Found(r.device.address, r.device.name ?: DEVICE_NAME, serialOf(r), r.rssi, r.device.address == last)
+        }.toMutableList()
+        // 지금 연결된 키링은 광고를 멈춰서 검색에 안 잡힌다: 목록 맨 위에 넣는다
+        val cur = device
+        if (state == State.CONNECTED && cur != null && list.none { it.address == cur.address }) {
+            list.add(0, Found(cur.address, name, null, 0, true))
+        }
+        return list.sortedByDescending { if (it.rssi == 0) Int.MAX_VALUE else it.rssi }
+    }
+
+    /** 광고 제조사 데이터(회사 ID 0xFFFF) = serial 뒷자리 6글자 */
+    private fun serialOf(r: ScanResult): String? {
+        val b = r.scanRecord?.getManufacturerSpecificData(0xFFFF) ?: return null
+        if (b.isEmpty()) return null
+        return String(b, Charsets.US_ASCII).trim().takeIf { s -> s.all { it.isLetterOrDigit() } }
     }
 
     /** 사용자가 끊음: 다시 연결하지 않는다 */
@@ -168,16 +209,28 @@ class KeyringLink private constructor(private val ctx: Context) {
     }
 
     private suspend fun findDevice(adapter: BluetoothAdapter): BluetoothDevice {
-        val scanner = adapter.bluetoothLeScanner ?: throw BleError("BLUETOOTH_OFF")
         val last = prefs.getString(KEY_LAST, null)
-        val found = mutableMapOf<String, ScanResult>()
+        val found = runScan(adapter, SCAN_MS) { it == last }
+        if (found.isEmpty()) throw BleError("NOT_FOUND")
+        val pick = found[last] ?: found.values.maxBy { it.rssi }
+        Log.i(TAG, "found ${found.size} keyring(s), picked ${pick.device.address} (rssi ${pick.rssi})")
+        return pick.device
+    }
+
+    /**
+     * MOIDA-KEY 검색. 첫 키링을 본 뒤 SCAN_SETTLE_MS 더 기다려 주변 키링을 모은다.
+     * stopWhen(주소)이 true인 키링을 보면 바로 끝낸다. 아무것도 못 찾으면 빈 목록.
+     */
+    private suspend fun runScan(adapter: BluetoothAdapter, ms: Long, stopWhen: (String) -> Boolean): Map<String, ScanResult> {
+        val scanner = adapter.bluetoothLeScanner ?: throw BleError("BLUETOOTH_OFF")
+        val found = java.util.concurrent.ConcurrentHashMap<String, ScanResult>()
         val first = CompletableDeferred<Unit>()
-        val lastSeen = CompletableDeferred<Unit>()
+        val wanted = CompletableDeferred<Unit>()
         val cb = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, r: ScanResult) {
                 found[r.device.address] = r
                 first.complete(Unit)
-                if (r.device.address == last) lastSeen.complete(Unit)
+                if (stopWhen(r.device.address)) wanted.complete(Unit)
             }
 
             override fun onScanFailed(errorCode: Int) {
@@ -188,14 +241,12 @@ class KeyringLink private constructor(private val ctx: Context) {
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         scanner.startScan(filters, settings, cb)
         try {
-            withTimeoutOrNull(SCAN_MS) { first.await() } ?: throw BleError("NOT_FOUND")
-            withTimeoutOrNull(SCAN_SETTLE_MS) { lastSeen.await() }
+            withTimeoutOrNull(ms) { first.await() } ?: return emptyMap()
+            withTimeoutOrNull(SCAN_SETTLE_MS) { wanted.await() }
         } finally {
             scanner.stopScan(cb)
         }
-        val pick = found[last] ?: found.values.maxBy { it.rssi }
-        Log.i(TAG, "found ${found.size} keyring(s), picked ${pick.device.address} (rssi ${pick.rssi})")
-        return pick.device
+        return found.toMap()
     }
 
     /** GATT 연결 → MTU → 서비스 찾기 → TX 알림 켜기 */
@@ -350,8 +401,11 @@ class KeyringLink private constructor(private val ctx: Context) {
                 return
             }
             if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                linkUp?.complete(false)
-                pending?.complete(GattResult(-1))
+                // 다른 키링으로 바꿀 때 예전 연결의 끊김 알림이 새 연결을 실패시키지 않게
+                if (g === gatt) {
+                    linkUp?.complete(false)
+                    pending?.complete(GattResult(-1))
+                }
                 scope.launch {
                     if (g !== gatt && gatt != null) return@launch    // 예전 연결의 알림
                     val wasConnected = state == State.CONNECTED

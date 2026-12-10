@@ -16,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import kr.ai.moida.keyring.ble.BleMethods
 import kr.ai.moida.keyring.ble.WidgetFeed
 import kr.ai.moida.keyring.bridge.MoidaBridge
+import kr.ai.moida.keyring.notify.NotifyMethods
 import kr.ai.moida.keyring.push.Push
 import kr.ai.moida.keyring.ui.theme.Moida_AndroidTheme
 import org.json.JSONObject
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
     /** 권한 요청·블루투스 켜기 창 (registerForActivityResult는 onCreate 전에 만들어야 한다) */
     private val permissions = Permissions(this)
     private val ble = BleMethods(this, bridge, permissions)
+    private val notify = NotifyMethods(this, bridge)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,6 +47,7 @@ class MainActivity : ComponentActivity() {
         Push.ensureChannel(this)
         registerPushMethods()
         ble.register()
+        notify.register()
         handlePushIntent(intent)   // 알림을 눌러 앱이 처음 열린 경우
 
         // 앱 화면은 서버(BuildConfig.WEB_APP_URL)에서 받는다

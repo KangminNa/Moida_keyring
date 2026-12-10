@@ -26,7 +26,7 @@ import java.util.TimeZone
  *
  * 서버 호출에는 웹이 넘겨준 위젯 전용 토큰(POST /widgets/feed-token)을 쓴다. refresh token은 받지 않는다.
  */
-class WidgetFeed private constructor(ctx: Context) {
+class WidgetFeed private constructor(private val ctx: Context) {
     companion object : AppSingleton<WidgetFeed>(::WidgetFeed) {
         private const val TAG = "WidgetFeed"
         private const val PREFS = "moida_widget_feed"
@@ -75,38 +75,34 @@ class WidgetFeed private constructor(ctx: Context) {
     fun start(scope: CoroutineScope, link: KeyringLink) {
         if (job?.isActive == true) return
         job = scope.launch {
-            val messenger = KeyringMessenger(link).also { it.attach() }
+            val messenger = KeyringMessenger.get(ctx)
             var synced = false               // 키링이 지금 서버 위젯 전체를 갖고 있나
             val sent = mutableMapOf<Int, String>()   // 칸 → 마지막으로 보낸 message
             var nextAt = 0L
-            try {
-                while (isActive) {
-                    val background = MoidaBridge.active == null
-                    val connected = link.state == KeyringLink.State.CONNECTED
-                    // 앱 화면이 떠 있는 동안·끊긴 동안 키링 상태는 웹·재연결이 바꾼다: 다시 맡을 때 전체를 보낸다
-                    if (!background || !connected) {
-                        synced = false
-                        nextAt = 0   // 다시 맡으면 바로
-                    }
-                    if (background && connected && configured && System.currentTimeMillis() >= nextAt) {
-                        val waitSec = try {
-                            val r = fetch()
-                            if (r == null) RETRY_SEC else {
-                                synced = deliver(messenger, r, synced, sent)
-                                r.optLong("nextRefreshSec", RETRY_SEC)
-                            }
-                        } catch (e: Exception) {
-                            Log.w(TAG, "update failed: ${e.message}")
-                            RETRY_SEC
-                        }
-                        // 다 보내지 못했으면(응답 없음) 잠시 뒤 전체를 다시
-                        val sec = if (synced) waitSec.coerceIn(MIN_REFRESH_SEC, MAX_REFRESH_SEC) else MIN_REFRESH_SEC
-                        nextAt = System.currentTimeMillis() + sec * 1000
-                    }
-                    delay(TICK_MS)
+            while (isActive) {
+                val background = MoidaBridge.active == null
+                val connected = link.state == KeyringLink.State.CONNECTED
+                // 앱 화면이 떠 있는 동안·끊긴 동안 키링 상태는 웹·재연결이 바꾼다: 다시 맡을 때 전체를 보낸다
+                if (!background || !connected) {
+                    synced = false
+                    nextAt = 0   // 다시 맡으면 바로
                 }
-            } finally {
-                messenger.detach()
+                if (background && connected && configured && System.currentTimeMillis() >= nextAt) {
+                    val waitSec = try {
+                        val r = fetch()
+                        if (r == null) RETRY_SEC else {
+                            synced = deliver(messenger, r, synced, sent)
+                            r.optLong("nextRefreshSec", RETRY_SEC)
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "update failed: ${e.message}")
+                        RETRY_SEC
+                    }
+                    // 다 보내지 못했으면(응답 없음) 잠시 뒤 전체를 다시
+                    val sec = if (synced) waitSec.coerceIn(MIN_REFRESH_SEC, MAX_REFRESH_SEC) else MIN_REFRESH_SEC
+                    nextAt = System.currentTimeMillis() + sec * 1000
+                }
+                delay(TICK_MS)
             }
         }
     }

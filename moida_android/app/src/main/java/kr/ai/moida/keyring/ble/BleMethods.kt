@@ -14,7 +14,8 @@ import org.json.JSONObject
  * 브릿지의 ble.* 메서드와 이벤트 (docs/BRIDGE.md §3·§4). 웹 쪽: moida_web/front/src/core/bridge/nativeBle.ts
  *
  *  ble.requestPermission → {status: granted|denied|off|unavailable}
- *  ble.connect           → {name, mtu}             (오류 코드: NO_PERMISSION, BLUETOOTH_OFF, NOT_FOUND, CONNECT_FAILED)
+ *  ble.scan {ms?}        → {devices: [{address, name, serial, rssi, last}]}   (주변 키링 목록, 가까운 순)
+ *  ble.connect {address?} → {name, mtu}            (오류 코드: NO_PERMISSION, BLUETOOTH_OFF, NOT_FOUND, CONNECT_FAILED)
  *  ble.disconnect        → {}
  *  ble.status            → {state, name}
  *  ble.write {data}      → {}                      (data = 프레임 하나, base64)
@@ -46,10 +47,21 @@ class BleMethods(
         bridge.handleAsync("ble.status", scope) {
             JSONObject().put("state", link.state.wire).put("name", if (link.state == KeyringLink.State.DISCONNECTED) JSONObject.NULL else link.name)
         }
-        bridge.handleAsync("ble.connect", scope) {
+        bridge.handleAsync("ble.scan", scope) { params ->
+            if (!permissions.granted(required)) throw BridgeException("NO_PERMISSION")
+            val devices = org.json.JSONArray()
+            for (d in link.scan(params.optLong("ms", 4_000L))) {
+                devices.put(
+                    JSONObject().put("address", d.address).put("name", d.name).put("serial", d.serial ?: JSONObject.NULL)
+                        .put("rssi", d.rssi).put("last", d.last),
+                )
+            }
+            JSONObject().put("devices", devices)
+        }
+        bridge.handleAsync("ble.connect", scope) { params ->
             if (!permissions.granted(required)) throw BridgeException("NO_PERMISSION")
             KeyringService.start(activity)   // 화면이 떠 있을 때 시작해야 한다 (Android 12+ 제한)
-            link.connect()
+            link.connect(params.optString("address").takeIf { it.isNotEmpty() })
             JSONObject().put("name", link.name).put("mtu", link.mtu)
         }
         bridge.handleAsync("ble.disconnect", scope) {
