@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import frameVectors from '../../../shared/test-vectors/frames.json';
+import alertVectors from '../../../shared/test-vectors/alert.json';
 import {
   ACK,
   FLAG,
@@ -34,6 +35,13 @@ describe('frames (공용 테스트 벡터: shared/test-vectors/frames.json, 안�
   const bytes = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
   it('matches the shared vectors', () => {
     for (const c of frameVectors.cases) expect(toFrames(bytes(c.msg), c.seq, c.chunk).map(hex)).toEqual(c.frames);
+  });
+});
+
+describe('ALERT (공용 테스트 벡터: shared/test-vectors/alert.json, 안드로이드 AlertMessageTest와 같은 값)', () => {
+  const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  it('matches the shared vectors', () => {
+    for (const c of alertVectors.cases) expect(hex(encodeAlert({ dwell: c.dwell, label: c.label, title: c.title, value: c.value }))).toBe(c.msg);
   });
 });
 

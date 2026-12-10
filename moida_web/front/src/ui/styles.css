@@ -433,3 +433,12 @@ details.disclosure p, details.disclosure ul { margin: 10px 0 0; }
   .keyring, .preview { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset; }
   .keyring::before { border-color: #2a2c33; }
 }
+
+/* 설정 > 폰 알림 */
+.app-icon { width: 40px; height: 40px; border-radius: 12px; flex: none; }
+.row-search { padding: 10px 16px; }
+.row-search .search-box { width: 100%; margin: 0; }
+.notice-box .btn-block { margin-top: 12px; }
+.notice-box .note { margin: 10px 0 0; }
+.row-search .search-box .search { background: var(--fill); }
+.notice-box > p { margin: 0; }

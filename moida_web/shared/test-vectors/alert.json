@@ -1,0 +1,33 @@
+{
+  "_comment": "ALERT 메시지(docs/ARCHITECTURE.md §5.3) 테스트 벡터. 웹(encodeAlert)·안드로이드(AlertMessage, 폰 알림 전달)가 같은 바이트를 내야 한다. 빈 문자열 필드는 보내지 않는다",
+  "cases": [
+    {
+      "dwell": 6,
+      "label": "카카오톡",
+      "title": "엄마",
+      "value": "저녁 먹었니?",
+      "msg": "2006060cecb9b4ecb9b4ec98a4ed86a10106ec9784eba7880211eca080eb858120eba8b9ec9788eb8b883f"
+    },
+    {
+      "dwell": 6,
+      "label": "Messages",
+      "title": "",
+      "value": "Your code is 123456",
+      "msg": "200606084d657373616765730213596f757220636f646520697320313233343536"
+    },
+    {
+      "dwell": 8,
+      "label": "알림",
+      "title": "김모이다",
+      "value": "",
+      "msg": "20080606ec958ceba6bc010ceab980ebaaa8ec9db4eb8ba4"
+    },
+    {
+      "dwell": 0,
+      "label": "",
+      "title": "",
+      "value": "",
+      "msg": "2000"
+    }
+  ]
+}

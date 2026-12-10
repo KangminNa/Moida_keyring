@@ -1,7 +1,7 @@
 // 가상 키링. 펌웨어와 같은 규칙으로 메시지를 해석하고 128×64 화면을 만든다.
 // - 하드웨어 없이 앱을 개발할 때 키링 대신 쓴다.
 // - 실제 키링에 연결했을 때도 같은 메시지를 넣어 미리보기 화면으로 쓴다.
-// 화면 규칙: docs/SCREENS.md (펌웨어는 아직 1602 LCD·프로토콜 v0이라 이 규칙을 따라 다시 구현해야 한다)
+// 화면 규칙: docs/SCREENS.md (펌웨어 OLED 화면 hardware/main/display_oled.c가 같은 규칙으로 그린다)
 
 import { ACK, DELETE_ALL, DEVICE_WIDGET_MAX, PROTO_VERSION, decodeMessage, type Alert, type DeviceInfo, type Widget } from '@moida/shared';
 import { nullRasterizer, type Bitmap, type TextRasterizer } from './display/bitmap';

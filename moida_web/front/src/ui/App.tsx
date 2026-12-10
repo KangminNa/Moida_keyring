@@ -17,6 +17,7 @@ import {
 import { InquiryMineScreen, InquiryNewScreen } from './inquiry/InquiryScreens';
 import { NoticeScreen } from './NoticeScreen';
 import { SettingsScreen } from './SettingsScreen';
+import { NotifyScreen } from './NotifyScreen';
 import { back, go, useRoute } from './router';
 import type { AppState, RegisterFlow, Services } from './services';
 
@@ -102,7 +103,7 @@ export function App({ s }: { s: Services }) {
     );
   }
 
-  if (section === 'settings') return <SettingsScreen s={s} unread={notice.unread} />;
+  if (section === 'settings') return sub === 'notify' ? <NotifyScreen s={s} /> : <SettingsScreen s={s} unread={notice.unread} />;
 
   // 홈
   const stored = s.session.get();

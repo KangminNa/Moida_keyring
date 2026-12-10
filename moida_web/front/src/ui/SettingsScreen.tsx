@@ -28,6 +28,11 @@ export function SettingsScreen({ s, unread }: { s: Services; unread: number }) {
           <Row icon={ico('mail')} title="이메일 인증하기" onClick={() => go('/register/profile?emailOnly=1')} />
         )}
       </Group>
+      {s.phoneNotify.available && (
+        <Group title="키링">
+          <Row icon={ico('message')} title="폰 알림 띄우기" sub="카카오톡·문자 같은 알림을 키링에 보여 줘요" onClick={() => go('/settings/notify')} />
+        </Group>
+      )}
       <Group title="소식과 도움">
         <Row icon={ico('bell')} title="알림" meta={unread ? `안 읽은 알림 ${unread}개` : undefined} onClick={() => go('/notices')} />
         <Row icon={ico('message')} title="문의하기" onClick={() => go('/inquiry/new')} />

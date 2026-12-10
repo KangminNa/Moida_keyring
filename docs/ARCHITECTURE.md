@@ -126,7 +126,7 @@ WebView가 설치·설정하고 서버가 실행한다 (`@moida/shared`의 카�
 
 ## 5. BLE 프로토콜 v0 (앱 ⇄ ESP32)
 
-> **v1 (웹 앱에 구현, 펌웨어 미반영):** 필드 6~14(LABEL, ICON, NEXT_TARGET, STOPS_LEFT, KIND, LINE, NOW_AT, UPDATED_AT, REFRESH), 템플릿 5 TRACK·6 DDAY, WIDGET_PUT 헤더의 flags(1=갱신 실패, 2=가운데 정렬), ALERT에 LABEL. 기준 코드: `moida_web/front/src/core/protocol.ts`, 화면: [SCREENS.md](SCREENS.md). 아래는 v0 원문.
+> **v1 (웹·펌웨어 0.3.0 구현, HELLO proto_ver=1):** 필드 6~14(LABEL, ICON, NEXT_TARGET, STOPS_LEFT, KIND, LINE, NOW_AT, UPDATED_AT, REFRESH), 템플릿 5 TRACK·6 DDAY, WIDGET_PUT 헤더의 flags(1=갱신 실패, 2=가운데 정렬), ALERT에 LABEL(앱 이름)·대기열 최대 5개. 기준 코드: `moida_web/shared/src/protocol.ts`, 화면: [SCREENS.md](SCREENS.md). 아래는 v0 원문.
 
 ### 5.1 GATT
 
@@ -140,7 +140,7 @@ WebView가 설치·설정하고 서버가 실행한다 (`@moida/shared`의 카�
 기기 이름: `MOIDA-KEY`. 광고의 제조사 데이터(회사 ID `0xFFFF`) 뒤 6바이트 = serial 뒷자리(ASCII). 모든 정수는 little-endian.
 
 IDENTITY 값(UTF-8 JSON, 앱의 `DeviceIdentity`와 같은 이름):
-`{"serial":"MK1-D5073C","claimSecret":"<base64url 43자>","hwModel":"esp32-lcd1602","fwVersion":"0.2.0","display":"lcd1602"}`
+`{"serial":"MK1-D5073C","claimSecret":"<base64url 43자>","hwModel":"esp32-lcd1602","fwVersion":"0.3.0","display":"lcd1602"}` (OLED: `esp32-oled12864`, `oled128x64`)
 등록 규칙(본딩 허용 시점·공장 초기화)은 [APP_DESIGN.md](APP_DESIGN.md) §4.1.
 
 ### 5.2 분할 전송 (프레임)
@@ -206,26 +206,28 @@ IDENTITY 값(UTF-8 JSON, 앱의 `DeviceIdentity`와 같은 이름):
 |---|---|---|
 | BLE Link | `hardware/main/ble_link.c` | NimBLE GATT 서버, 프레임 조립, ACK/HELLO 전송 |
 | Protocol | `hardware/main/protocol.c` | 메시지 해석 → 위젯 저장소 / 시계 갱신 |
-| Widget Store | `hardware/main/widget_store.c` | 위젯 보관(최대 8개), NVS에 저장해 재부팅 후에도 유지 |
-| Display | `hardware/main/display.c` | 템플릿 → 화면. 현재 1602 LCD, OLED로 교체 예정 |
-| LCD Driver | `hardware/main/lcd1602.c` | HD44780 4비트 드라이버 |
-| Main | `hardware/main/main.c` | 250ms 주기로 화면 갱신, `dwell_s`마다 다음 위젯으로 전환, ALERT 우선 |
+| Widget Store | `hardware/main/widget_store.c` | 위젯 보관(최대 8개), NVS에 저장해 재부팅 후에도 유지. 알림 대기열(최대 5개) |
+| Display | `hardware/main/display.h` | 무엇을 보여 줄지(위젯·알림·시계·등록 안내). 화면 종류는 `menuconfig > MOIDA KEY > Display` |
+| └ LCD | `display_lcd.c`, `lcd1602.c` | 1602 LCD (16×2, ASCII만) |
+| └ OLED | `display_oled.c`, `gfx.c`, `oled_font.c`, `oled_panel.c` | 128×64 SH1106/SSD1306 (I2C, 기본 SDA 21·SCL 22). 레이아웃은 웹 `core/display/render.ts`를 옮긴 것 (한쪽을 고치면 다른 쪽도) |
+| 글꼴 | `hardware/main/fonts/moida_fonts.bin` | Galmuri9·11·14 (OFL) 한글 11,172자 + 영문·기호, 약 600KB. `hardware/tools/gen_font.py`로 만든다. OLED일 때만 펌웨어에 들어간다 |
+| Main | `hardware/main/main.c` | 250ms 주기로 화면 갱신, `dwell_s`마다 다음 위젯으로 전환, 알림 우선(버튼을 짧게 누르면 닫기) |
 
 **연결이 끊겼을 때의 동작:** 저장된 위젯을 계속 순환하고, COUNTDOWN은 기기 시계로 계속 줄어들며, `expires_at`이 지난 위젯은 건너뛴다.
 
-**현재 하드웨어의 제약:** 1602 LCD는 ASCII만 표시할 수 있어서 한글은 `?`로 나온다. OLED(128×64)로 바꾸면서 한글 폰트를 넣거나, 앱이 그린 비트맵을 보내는 템플릿(`BITMAP`)을 추가한다.
+**화면:** 1602 LCD는 ASCII만 표시할 수 있어서 한글은 `?`로 나온다. OLED(128×64)를 고르면 기기 안의 한글 글꼴로 [SCREENS.md](SCREENS.md) 레이아웃을 그린다 (기기 쪽 템플릿. 카운트다운·디데이를 기기가 계산하므로 비트맵 전송 방식은 쓰지 않는다).
 
 ## 7. 개발 순서
 
 | 단계 | 내용 | 상태 |
 |---|---|---|
-| 1 | ESP32 BLE 수신 + 템플릿 렌더링 (1602 LCD) | 구현·빌드 완료, 실기기 확인 전 |
-| 2 | Chrome Web Bluetooth 테스트 페이지 (`moida_web/front/web-console`) | 구현 완료, 실기기 확인 전 |
-| 3 | WebView 앱 (`moida_web/front/`): 기능 추가·설정·미리보기, 가상 키링, JS 런타임 | 구현 완료 (브라우저에서 동작 확인) |
-| 3-1 | OLED 교체 + 한글 표시 | |
-| 4 | 어댑터 서버 + 캐시 (날씨, 버스) | |
-| 5 | 네이티브 앱 셸: WebView + 직접 만든 JS↔네이티브 브릿지 + 네이티브 BLE | |
-| 6 | 네이티브 백그라운드 갱신 (서버 `GET /widgets` → 키링) | |
-| 7 | 알림: Android Notification Listener, iOS ANCS | |
-| 8 | 사용자 커스텀 API (Level 2) | |
-| 9 | 배터리·전력 최적화, PCB, 케이스 | |
+| 1 | ESP32 BLE 수신 + 템플릿 렌더링 (1602 LCD), 키링 등록(보안 연결·IDENTITY) | 구현, 1602 LCD 실기기 확인 |
+| 2 | Chrome Web Bluetooth 연결 (웹 앱 안) | 구현 |
+| 3 | WebView 앱 (`moida_web/front/`): 기능 추가·설정·미리보기, 가상 키링 | 구현 (브라우저에서 동작 확인) |
+| 3-1 | OLED + 한글 표시 (프로토콜 v1, 펌웨어 0.3.0) | 구현·빌드 완료, OLED 실기기 확인 전 (화면은 PC에서 그려 확인) |
+| 4 | 서버: 어댑터 + 캐시 (날씨, 버스, 지하철, 사용자 API) | 구현 |
+| 5 | 안드로이드 앱 셸: WebView + 브릿지 + 네이티브 BLE + 키링 고르기 | 구현 (에뮬레이터 확인, 실기기 확인 전) |
+| 6 | 백그라운드 갱신 (서버 `GET /widgets` → 네이티브 → 키링) | 구현, 실기기 확인 전 |
+| 7 | 알림: Android Notification Listener | 구현, 실기기 확인 전. iOS ANCS는 iOS 앱과 함께 |
+| 8 | 사용자 커스텀 API (Level 2, `http-json`) | 구현 |
+| 9 | iOS 앱, 배터리·전력 최적화, PCB, 케이스 | |

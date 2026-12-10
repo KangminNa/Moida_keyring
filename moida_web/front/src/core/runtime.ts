@@ -5,7 +5,7 @@
 
 import type { AdapterClient } from './adapters/types';
 import { VirtualLink } from './bridge/virtual';
-import { NativeBleLink } from './bridge/nativeBle';
+import { NativeBleLink, scanKeyrings, type FoundKeyring } from './bridge/nativeBle';
 import type { NativeBridge } from './bridge/native';
 import { WebBluetoothLink, webBluetoothAvailable } from './bridge/webBluetooth';
 import { PAIRING_UNSUPPORTED } from './bridge/types';
@@ -72,8 +72,10 @@ export interface KeyRuntime {
   getSnapshot(): RuntimeSnapshot;
   subscribe(cb: () => void): () => void;
   availableLinks(): LinkKind[];
-  /** 연결. 실패하면 사용자에게 보여 줄 이유를 돌려준다 (성공하면 null) */
-  connect(kind: LinkKind): Promise<string | null>;
+  /** 연결. 실패하면 사용자에게 보여 줄 이유를 돌려준다 (성공하면 null). address = 키링 고르기에서 고른 키링 (native) */
+  connect(kind: LinkKind, address?: string): Promise<string | null>;
+  /** 주변 키링 목록 (native만. 다른 연결은 OS·브라우저가 목록을 띄운다) */
+  scanNearby(): Promise<FoundKeyring[]>;
   disconnect(): Promise<void>;
   install(functionId: string, settings: Record<string, string>): Promise<InstalledFunction>;
   update(instanceId: string, settings: Record<string, string>): Promise<void>;
@@ -200,11 +202,16 @@ export class WebRuntime implements KeyRuntime {
     return webBluetoothAvailable() ? ['web-bluetooth', 'virtual'] : ['virtual'];
   }
 
-  async connect(kind: LinkKind): Promise<string | null> {
+  async scanNearby(): Promise<FoundKeyring[]> {
+    if (!this.bridge?.available) throw new Error('이 환경에서는 앱 키링 연결을 쓸 수 없습니다.');
+    return scanKeyrings(this.bridge);
+  }
+
+  async connect(kind: LinkKind, address?: string): Promise<string | null> {
     await this.disconnect();
     if (kind === 'web-bluetooth') this.link = new WebBluetoothLink();
     else if (kind === 'virtual') this.link = new VirtualLink(this.mirror, this.virtualIdentity);
-    else if (kind === 'native' && this.bridge?.available) this.link = new NativeBleLink(this.bridge);
+    else if (kind === 'native' && this.bridge?.available) this.link = new NativeBleLink(this.bridge, address);
     else throw new Error('이 환경에서는 앱 키링 연결을 쓸 수 없습니다.');
 
     let prev: LinkState = 'disconnected';

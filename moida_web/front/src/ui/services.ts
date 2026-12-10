@@ -8,6 +8,7 @@ import type { NoticeService } from '../core/server/notices';
 import type { PushService } from '../core/server/push';
 import type { LinkKind } from '../core/bridge/types';
 import type { KeyValueStorage } from '../core/store';
+import type { PhoneNotify } from '../core/phoneNotify';
 
 export interface Services {
   runtime: KeyRuntime;
@@ -16,6 +17,7 @@ export interface Services {
   sync: FunctionSync;
   notices: NoticeService;
   push: PushService;
+  phoneNotify: PhoneNotify;
   storage: KeyValueStorage;
   appVersion: string;
   platform: 'android' | 'ios' | 'web';

@@ -5,6 +5,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useSyncExternalStore } from 'react';
 import type { LinkKind } from '../../core/bridge/types';
+import type { FoundKeyring } from '../../core/bridge/nativeBle';
 import { webBluetoothAvailable } from '../../core/bridge/webBluetooth';
 import { errorMessage, isCode } from '../../core/server/errors';
 import { LiveKeyring } from '../OledScreen';
@@ -153,28 +154,55 @@ export function PrepareScreen({ s, app }: { s: Services; app: AppState }) {
 
 // ---------------------------------------------------------------- R3 찾기
 
+/** 신호 세기 → 거리 느낌 */
+function distanceText(k: FoundKeyring): string {
+  if (k.rssi === 0) return '지금 연결돼 있어요';
+  if (k.rssi >= -60) return '아주 가까워요';
+  if (k.rssi >= -75) return '가까워요';
+  return '조금 멀어요';
+}
+
 export function ScanScreen({ s, app }: { s: Services; app: AppState }) {
   const kind = app.flow.linkKind;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // native: 찾은 키링 목록 (null = 아직 찾지 않음)
+  const [found, setFound] = useState<FoundKeyring[] | null>(null);
+  const [picking, setPicking] = useState<string | null>(null);
 
   useEffect(() => {
     if (!kind) go('/register/prepare', { replace: true });
   }, [kind]);
 
-  const connect = async () => {
+  const connect = async (address?: string) => {
     if (!kind) return;
     setBusy(true);
+    setPicking(address ?? null);
     setError(null);
-    const why = await s.runtime.connect(kind);
+    const why = await s.runtime.connect(kind, address);
     setBusy(false);
+    setPicking(null);
     const link = s.runtime.getSnapshot().link;
     if (link.state === 'connected') {
       s.storage.setItem(LAST_LINK_KEY, kind);
       go('/register/confirm');
     } else {
       // 사용자가 브라우저 목록을 닫은 경우 등은 일반 안내
-      setError(why && kind === 'native' ? why : '키링에 연결하지 못했습니다. 키링이 켜져 있는지, 가까이 있는지 확인해 주세요.');
+      setError(why && kind === 'native' ? why : '키링에 연결하지 못했어요. 키링이 켜져 있는지, 가까이 있는지 확인해 주세요.');
+    }
+  };
+
+  const scan = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const list = await s.runtime.scanNearby();
+      setFound(list);
+      if (!list.length) setError('주변에서 키링을 찾지 못했어요. 키링이 켜져 있는지, 휴대폰 가까이 있는지 확인해 주세요.');
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -183,7 +211,7 @@ export function ScanScreen({ s, app }: { s: Services; app: AppState }) {
       <Shell step={2} title="가상 키링에 연결할게요" desc="이 브라우저 안에 있는 키링이에요.">
         <ul className="choice">
           <li>
-            <button onClick={connect} disabled={busy}>
+            <button onClick={() => connect()} disabled={busy}>
               <span className="fn-icon"><Icon name="code" size={22} /></span>
               <span className="row-text">
                 <span className="row-title">MOIDA-KEY</span>
@@ -198,12 +226,44 @@ export function ScanScreen({ s, app }: { s: Services; app: AppState }) {
     );
   }
 
+  // 앱(native): 주변 키링을 찾아 목록에서 고른다
+  if (kind === 'native' && found?.length) {
+    return (
+      <Shell
+        step={2}
+        title="어떤 키링을 등록할까요?"
+        desc="키링 화면에 나온 번호(MK1-…)의 끝자리와 같은 키링을 골라 주세요. 키링 버튼을 짧게 누르면 번호가 나와요."
+        footer={<button className="btn btn-ghost btn-block" onClick={scan} disabled={busy}>{busy && !picking ? <><span className="spinner" aria-hidden="true" /> 찾는 중</> : '다시 찾기'}</button>}
+      >
+        <ul className="choice">
+          {found.map((k) => (
+            <li key={k.address}>
+              <button onClick={() => connect(k.address)} disabled={busy}>
+                <span className="fn-icon"><Icon name="key" size={22} /></span>
+                <span className="row-text">
+                  <span className="row-title">{k.serial ? `MOIDA-KEY ${k.serial}` : k.name}</span>
+                  <span className="row-sub">{distanceText(k)}{k.last ? ' · 전에 연결한 키링' : ''}</span>
+                </span>
+                {picking === k.address ? <span className="spinner" aria-hidden="true" /> : <Icon name="chevron" size={20} className="row-chev" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {error && <p className="notice-box is-error">{error}</p>}
+      </Shell>
+    );
+  }
+
   return (
     <Shell
       step={2}
       title="키링을 찾을게요"
-      desc={kind === 'native' ? '가장 가까운 MOIDA-KEY에 연결해요. 키링을 휴대폰 가까이 두세요.' : '버튼을 누르면 주변 키링 목록이 떠요. MOIDA-KEY를 고르세요.'}
-      footer={<button className="btn btn-primary btn-block" onClick={connect} disabled={busy}>{busy ? <><span className="spinner" aria-hidden="true" /> 찾는 중</> : '주변 키링 찾기'}</button>}
+      desc={kind === 'native' ? '키링을 휴대폰 가까이 두고 버튼을 눌러 주세요. 주변 키링 목록이 나와요.' : '버튼을 누르면 주변 키링 목록이 떠요. MOIDA-KEY를 고르세요.'}
+      footer={
+        <button className="btn btn-primary btn-block" onClick={() => (kind === 'native' ? scan() : connect())} disabled={busy}>
+          {busy ? <><span className="spinner" aria-hidden="true" /> 찾는 중</> : '주변 키링 찾기'}
+        </button>
+      }
     >
       <div className={`radar${busy ? ' on' : ''}`} aria-hidden="true">
         <span /><span /><span />

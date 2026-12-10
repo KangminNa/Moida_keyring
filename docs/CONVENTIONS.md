@@ -89,19 +89,29 @@
 - 앱 전체에 하나인 객체는 `companion object : AppSingleton<T>(::T)`로 만든다.
 - 네이티브는 키링 메시지 형식을 모른다. 서버가 만든 바이트(`GET /widgets`의 `sync`·`message`)를 프레임으로 나눠 보내기만 한다.
 - 프레임 나누기를 바꾸면 `shared/test-vectors/frames.json`도 고친다. 웹(vitest)과 안드로이드(`FramesTest`) 테스트가 같은 파일을 읽는다.
+- 예외: 폰 알림 ALERT는 폰에서만 생기므로 네이티브가 직접 만든다 (`notify/AlertMessage.kt`). 형식을 바꾸면 `shared/test-vectors/alert.json`을 다시 만들고(웹 `encodeAlert`) 양쪽 테스트(`core.test.ts`, `AlertMessageTest`)를 돌린다.
+- 키링에 보내는 일은 `KeyringMessenger.get(ctx)` 하나로 한다 (순번·잠금 공유).
 - 확인: `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` (JAVA_HOME = Android Studio의 jbr)
 
-## 5. 관리자 화면 (admin)
+## 5. 펌웨어 (hardware)
+
+- 화면 종류는 `menuconfig > MOIDA KEY > Display`로 고른다. `main.c`는 `display.h`의 함수(무엇을 보여 줄지)만 부른다.
+- OLED 화면 배치는 웹 `front/src/core/display/render.ts`·`format.ts`·`sprites.ts`를 C로 옮긴 것(`display_oled.c`)이다. 한쪽을 고치면 다른 쪽도 고친다.
+- 글꼴은 `tools/gen_font.py`로 만든 `main/fonts/moida_fonts.bin`을 쓴다. 손으로 고치지 않는다.
+- 프로토콜 필드를 늘리면 `widget_store.h`의 `STORE_VERSION`을 올린다 (예전 저장값을 버린다).
+- 확인: `idf.py build`를 LCD·OLED 설정 둘 다로.
+
+## 6. 관리자 화면 (admin)
 
 - 상태 표시는 `<Badge value={원래 값} />`로 한다. 한국어 이름은 `lib.tsx`의 `LABEL`에 둔다. 번역한 값을 넘기지 않는다.
 - 데이터 읽기는 `useLoad`, 버튼 동작은 `useAction`을 쓴다.
 
-## 6. 임시 코드
+## 7. 임시 코드
 
 - 출시 전에 지울 코드는 파일 첫 줄에 `// ⚠ 임시: <무엇> — <언제 지우나>`를 쓰고, 지우는 방법을 적는다.
 - `grep -rn "⚠ 임시"`로 모두 찾을 수 있어야 한다. 지금 있는 임시 코드: 앱 테스트 게이트 (`server/src/app-api/gate.ts`, `front/src/core/server/gate.ts`, `front/src/ui/GateScreen.tsx`).
 
-## 7. 이름·문서
+## 8. 이름·문서
 
 - 주석과 사용자 문구는 한국어. 앱 문구는 "~해요/~하세요", 관리자 문구는 "~합니다".
 - 파일 맨 위 주석에는 이 파일이 **무엇을 왜** 하는지 적는다. 엔드포인트 목록이 있는 라우터는 경로를 주석에 적는다.

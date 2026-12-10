@@ -10,6 +10,7 @@ import { NoticeService } from './core/server/notices';
 import { PushService } from './core/server/push';
 import { BackgroundFeed } from './core/server/feed';
 import { LoginWatcher } from './core/server/login';
+import { PhoneNotify } from './core/phoneNotify';
 import { NativeBridge } from './core/bridge/native';
 import { App } from './ui/App';
 import { Gate } from './ui/GateScreen';
@@ -52,7 +53,10 @@ const push = new PushService(bridge, api, storage, {
   onReceived: () => void notices.refresh(),
 });
 
-const services: Services = { runtime, api, session, sync, notices, push, storage, appVersion: __APP_VERSION__, platform: detectPlatform() };
+// 폰 알림 → 키링 (안드로이드 앱. 앱 화면이 떠 있을 때 네이티브가 넘긴 알림을 보낸다)
+const phoneNotify = new PhoneNotify(bridge, (a) => runtime.sendAlert(a));
+
+const services: Services = { runtime, api, session, sync, notices, push, phoneNotify, storage, appVersion: __APP_VERSION__, platform: detectPlatform() };
 
 // 서버와 주고받는 일은 테스트 게이트(관리자 로그인)를 통과한 뒤에 시작한다 (⚠ 임시, ui/GateScreen.tsx)
 let started = false;
@@ -63,6 +67,7 @@ const start = () => {
   runtime.start();
   sync.start();
   void push.ready();
+  phoneNotify.start();
 };
 
 createRoot(document.getElementById('root')!).render(

@@ -1,6 +1,6 @@
 // 위젯·알림·시스템 화면을 128×64 비트맵으로 그린다.
 // 배치는 docs/SCREENS.md와 시안(https://claude.ai/artifact/37LY3QdmgCj7r38us6TMPH)을 따른다.
-// 펌웨어 렌더러도 같은 규칙으로 구현한다.
+// 펌웨어 OLED 화면(hardware/main/display_oled.c)이 이 파일을 C로 옮긴 것이다: 한쪽을 고치면 다른 쪽도 고친다.
 
 import { FLAG, decodeRow, type Alert, type Widget } from '@moida/shared';
 import { Bitmap, SCREEN_W, type TextRasterizer } from './bitmap';
@@ -112,7 +112,7 @@ function drawBig(b: Bitmap, w: Widget) {
     b.text(value, center ? 64 : LEFT, 22, 'L', { align: center ? 'center' : 'left', maxWidth: room });
   }
   if (hasIcon) drawWeatherIcon(b, 98, 16, w.icon!);
-  if (w.title) b.text(w.title, center ? 64 : LEFT, 40, 'S', { align: center ? 'center' : 'left', maxWidth: room });
+  if (w.title) b.text(w.title, center ? 64 : LEFT, 42, 'S', { align: center ? 'center' : 'left', maxWidth: room });
   foot(b, w.sub, center);
 }
 

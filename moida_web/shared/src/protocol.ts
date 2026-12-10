@@ -1,7 +1,7 @@
 // MOIDA KEY BLE 프로토콜 v1
 // 규격: docs/ARCHITECTURE.md §5, 화면: docs/SCREENS.md
 // v0 → v1: 필드 6~14, 템플릿 5(TRACK)·6(DDAY), 위젯 flags 추가.
-// 펌웨어(hardware/main/protocol.h)는 아직 v0이다. 모르는 필드는 무시하지만 템플릿 5·6은 형식 오류로 거절한다.
+// 펌웨어(hardware/main/protocol.h)는 0.3.0부터 v1. 그 전 펌웨어(v0)는 템플릿 5·6을 형식 오류로 거절한다.
 
 const uuid = (n: number) => `4d4f4944-4100-4b45-5900-00000000000${n}`;
 export const SERVICE_UUID = uuid(0);

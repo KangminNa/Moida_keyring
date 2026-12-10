@@ -28,6 +28,31 @@ const CONNECT_TEXT: Record<string, string> = {
   NOT_SUPPORTED: '이 키링은 아직 앱 등록을 지원하지 않아요 (펌웨어 업데이트 필요).',
 };
 
+/** 주변에서 찾은 키링 (ble.scan, 가까운 순) */
+export interface FoundKeyring {
+  address: string;
+  name: string;
+  serial: string | null;   // 광고에 실린 serial 뒷자리 6글자
+  rssi: number;            // 0 = 지금 연결된 키링 (광고를 멈춰서 세기를 모름)
+  last: boolean;           // 전에 연결했던 키링
+}
+
+/** 권한을 확인한 뒤 주변 키링을 찾는다 */
+export async function scanKeyrings(bridge: NativeBridge, ms = 4000): Promise<FoundKeyring[]> {
+  try {
+    await requirePermission(bridge);
+    const r = await bridge.call<{ devices: FoundKeyring[] }>('ble.scan', { ms }, ms + 15_000);
+    return r.devices ?? [];
+  } catch (e) {
+    throw nativeError(e);
+  }
+}
+
+async function requirePermission(bridge: NativeBridge) {
+  const perm = await bridge.call<{ status: BlePermission }>('ble.requestPermission', {}, 120_000);
+  if (perm.status !== 'granted') throw new Error(PERMISSION_TEXT[perm.status]);
+}
+
 /** 네이티브 오류 코드 → 사용자 문구 */
 function nativeError(e: unknown): Error {
   if (e instanceof BridgeError && CONNECT_TEXT[e.code]) return new Error(CONNECT_TEXT[e.code]);
@@ -45,7 +70,8 @@ export class NativeBleLink extends BaseLink {
     (info) => this.setInfo(info),
   );
 
-  constructor(private readonly bridge: NativeBridge) {
+  /** address: 키링 고르기에서 고른 키링. 없으면 전에 연결한 키링 또는 가장 가까운 키링 */
+  constructor(private readonly bridge: NativeBridge, private readonly address?: string) {
     super();
     this.offs.push(
       bridge.on('ble.notify', (d) => {
@@ -64,10 +90,9 @@ export class NativeBleLink extends BaseLink {
   async connect() {
     this.setState('connecting');
     try {
-      const perm = await this.bridge.call<{ status: BlePermission }>('ble.requestPermission', {}, 120_000);
-      if (perm.status !== 'granted') throw new Error(PERMISSION_TEXT[perm.status]);
-      // 처음이면 주변을 찾아 가장 가까운 MOIDA-KEY, 전에 연결한 키링이 있으면 그 키링
-      const r = await this.bridge.call<{ name: string; mtu: number }>('ble.connect', {}, 45_000);
+      await requirePermission(this.bridge);
+      // 고른 키링, 없으면 전에 연결한 키링, 그것도 없으면 가장 가까운 MOIDA-KEY
+      const r = await this.bridge.call<{ name: string; mtu: number }>('ble.connect', this.address ? { address: this.address } : {}, 45_000);
       this.channel.chunk = Math.max(20, Math.min(MAX_CHUNK, r.mtu - ATT_HEADER - FRAME_HEADER));
       this.setState('connected', r.name);
     } catch (e) {
