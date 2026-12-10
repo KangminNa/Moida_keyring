@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "widget_store.h"
 
-/* 템플릿 → 화면 변환. 화면 장치(LCD/OLED)가 바뀌어도 이 인터페이스는 유지한다. */
+/* 템플릿 → 화면 변환. 화면 장치(지금은 SH1106 OLED)가 바뀌어도 이 인터페이스는 유지한다. */
 
 #define DISPLAY_TYPE_LCD1602   1
 #define DISPLAY_TYPE_OLED12864 2

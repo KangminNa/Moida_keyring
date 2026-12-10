@@ -201,22 +201,23 @@ JS 구현: `moida_web/front/src/core/functions/` (정의서 타입·템플릿·�
 | BLE Link | `hardware/main/ble_link.c` | NimBLE GATT 서버, 프레임 조립, ACK/HELLO 전송 |
 | Protocol | `hardware/main/protocol.c` | 메시지 해석 → 위젯 저장소 / 시계 갱신 |
 | Widget Store | `hardware/main/widget_store.c` | 위젯 보관(최대 8개), NVS에 저장해 재부팅 후에도 유지 |
-| Display | `hardware/main/display.c` | 템플릿 → 화면. 현재 1602 LCD, OLED로 교체 예정 |
-| LCD Driver | `hardware/main/lcd1602.c` | HD44780 4비트 드라이버 |
+| Display | `hardware/main/display.c` | 템플릿 → 128×64 화면 레이아웃 ([SCREENS.md](SCREENS.md) §1) |
+| Graphics | `hardware/main/gfx.c` | 프레임버퍼 그리기, 5×7 ASCII 글꼴. 화면 장치와 무관(PC에서도 컴파일) |
+| OLED Driver | `hardware/main/sh1106.c` | SH1106 1.3" OLED, I2C (SDA GPIO21, SCL GPIO22, 3V3) |
 | Main | `hardware/main/main.c` | 250ms 주기로 화면 갱신, `dwell_s`마다 다음 위젯으로 전환, ALERT 우선 |
 
 **연결이 끊겼을 때의 동작:** 저장된 위젯을 계속 순환하고, COUNTDOWN은 기기 시계로 계속 줄어들며, `expires_at`이 지난 위젯은 건너뛴다.
 
-**현재 하드웨어의 제약:** 1602 LCD는 ASCII만 표시할 수 있어서 한글은 `?`로 나온다. OLED(128×64)로 바꾸면서 한글 폰트를 넣거나, 앱이 그린 비트맵을 보내는 템플릿(`BITMAP`)을 추가한다.
+**현재 하드웨어의 제약:** 1602 LCD를 SH1106 OLED(128×64)로 바꿨다(2026-12-10). 글꼴은 아직 5×7 ASCII뿐이라 한글은 `?`로 나온다. 다음 단계로 한글 픽셀 폰트(Galmuri)를 넣거나, 앱이 그린 비트맵을 보내는 템플릿(`BITMAP`)을 추가한다.
 
 ## 7. 개발 순서
 
 | 단계 | 내용 | 상태 |
 |---|---|---|
-| 1 | ESP32 BLE 수신 + 템플릿 렌더링 (1602 LCD) | 구현·빌드 완료, 실기기 확인 전 |
+| 1 | ESP32 BLE 수신 + 템플릿 렌더링 | 구현·빌드 완료. 화면은 SH1106 OLED로 교체, 실기기 확인 전 |
 | 2 | Chrome Web Bluetooth 테스트 페이지 (`moida_web/front/web-console`) | 구현 완료, 실기기 확인 전 |
 | 3 | WebView 앱 (`moida_web/front/`): 기능 추가·설정·미리보기, 가상 키링, JS 런타임 | 구현 완료 (브라우저에서 동작 확인) |
-| 3-1 | OLED 교체 + 한글 표시 | |
+| 3-1 | OLED 교체 + 한글 표시 | OLED 교체 완료(ASCII 글꼴), 한글 글꼴 남음 |
 | 4 | 어댑터 서버 + 캐시 (날씨, 버스) | |
 | 5 | 네이티브 앱 셸: WebView + 직접 만든 JS↔네이티브 브릿지 + 네이티브 BLE | |
 | 6 | 네이티브 실행기 (백그라운드 갱신) | |
