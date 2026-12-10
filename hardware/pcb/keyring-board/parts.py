@@ -103,8 +103,8 @@ PARTS = [
     ("C3", C0603, 18.0, 17.8, 0, "100nF", C100N, {"1": DWVCC, "2": BATN}, True),
     ("R6", R0603, 14.8, 17.8, 0, "100", R100, {"1": DWVCC, "2": VBAT}, True),
     ("R7", R0603, 18.0, 24.2, 0, "1k", R1K, {"1": DWCS, "2": GND}, True),
-    # 배터리 선 납땜 구멍 (배터리는 뒷면에 양면테이프로 붙임)
-    ("J2", ("Connector_PinHeader_2.54mm", "PinHeader_1x02_P2.54mm_Vertical"), 26.0, 27.0, 90, "BATTERY", "",
+    # 배터리 선 납땜 구멍. 뒷면 배터리 자리(y 3.5~28.5) 밖에 둔다: 납땜 자국이 배터리를 누르지 않게
+    ("J2", ("Connector_PinHeader_2.54mm", "PinHeader_1x02_P2.54mm_Vertical"), 17.6, 32.0, 90, "BATTERY", "",
      {"1": VBAT, "2": BATN}, False),
 
     # ===== 배터리 전압 측정 (VBAT/2 → GPIO34) =====

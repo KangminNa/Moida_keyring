@@ -337,13 +337,13 @@ def silk(bd):
         T(s_, x, 3.75, 0.8)
     T("ON", 4.4, 6.4, 0.8)
     T("OFF", 4.6, 13.6, 0.8)
-    T("+", 26.0, 25.2, 1.0, bold=True)
-    T("-", 28.54, 25.2, 1.0, bold=True)
+    T("+", 17.6, 30.3, 1.0, bold=True)
+    T("-", 20.14, 30.3, 1.0, bold=True)
     T("BTN", 7.0, 38.0, 0.8)
     B = pcbnew.B_SilkS
-    T("MOIDA KEY  keyring board v1", 20.0, 33.0, 1.0, B, bold=True)
+    T("MOIDA KEY  keyring board v1", 20.0, 35.2, 1.0, B, bold=True)
     T("battery here (1S LiPo 300mAh)", 20.0, 16.0, 0.8, B)
-    T("USB-C: charge + firmware", 20.0, 36.5, 0.8, B)
+    T("USB-C: charge + firmware", 20.0, 37.4, 0.8, B)
 
 
 def main():
