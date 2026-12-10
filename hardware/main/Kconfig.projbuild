@@ -24,4 +24,20 @@ menu "MOIDA KEY"
         hex "OLED I2C address"
         default 0x3C
 
+    choice MOIDA_DEV_RESET
+        prompt "개발용: 새 펌웨어를 올린 뒤 처음 켤 때"
+        default MOIDA_DEV_RESET_FACTORY
+        help
+            ⚠ 임시(개발용). 출시 전에 "그대로 두기"로 바꾼다 (main/dev_reset.c).
+            "새 펌웨어"는 앱 ELF의 SHA-256이 지난번 켰을 때와 다른 경우다.
+            같은 바이너리를 다시 올리거나 그냥 재부팅하면 초기화하지 않는다.
+
+        config MOIDA_DEV_RESET_FACTORY
+            bool "공장 초기화: claim secret·폰 연결·위젯 모두 지움 (새 키링처럼)"
+        config MOIDA_DEV_RESET_PAIRING
+            bool "폰 연결·위젯만 지움: claim secret은 그대로 (다시 등록하면 서버 설정 복원)"
+        config MOIDA_DEV_RESET_NONE
+            bool "그대로 두기 (출시용)"
+    endchoice
+
 endmenu

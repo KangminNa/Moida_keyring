@@ -24,6 +24,9 @@ idf.py -p /dev/cu.usbserial-0001 flash monitor
 
 VS Code 작업(Tasks)과 디버그 설정은 `hardware/`에서 실행되도록 맞춰져 있습니다
 
+개발 중에는 **새 펌웨어를 올린 뒤 처음 켤 때 키링이 공장 초기화**된다(claim secret·폰 연결·위젯 삭제). 폰에서는 앱의 등록 해제와 블루투스 설정의 `MOIDA-KEY` 기기 삭제를 한 뒤 다시 등록한다.
+claim secret을 남기려면(다시 등록하면 서버 설정 복원) 또는 끄려면 `idf.py menuconfig` > MOIDA KEY > 개발용: 새 펌웨어를 올린 뒤 처음 켤 때. 출시 전에 끈다 (`main/dev_reset.c`).
+
 ## Android 앱 빌드
 
 앱 화면은 APK에 넣지 않고 서버에서 받는다 (`https://keyring.moida.ai.kr/`, `moida.webAppUrl` gradle 속성으로 변경).

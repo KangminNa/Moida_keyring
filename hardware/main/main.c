@@ -6,6 +6,7 @@
 #include "nvs_flash.h"
 
 #include "ble_link.h"
+#include "dev_reset.h"
 #include "display.h"
 #include "identity.h"
 #include "protocol.h"
@@ -100,6 +101,7 @@ static void init_nvs(void)
 void app_main(void)
 {
     init_nvs();                 /* BLE 스택과 위젯 저장소가 모두 NVS를 씀 */
+    dev_reset_check();          /* ⚠ 임시(개발용): 새 펌웨어면 초기화 — NVS를 읽는 모듈보다 먼저 */
     widget_store_init();
     identity_init();            /* 광고(serial 뒷자리)에 쓰므로 BLE보다 먼저 */
     display_init();

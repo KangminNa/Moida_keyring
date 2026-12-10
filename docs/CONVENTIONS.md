@@ -109,7 +109,7 @@
 ## 7. 임시 코드
 
 - 출시 전에 지울 코드는 파일 첫 줄에 `// ⚠ 임시: <무엇> — <언제 지우나>`를 쓰고, 지우는 방법을 적는다.
-- `grep -rn "⚠ 임시"`로 모두 찾을 수 있어야 한다. 지금 있는 임시 코드: 앱 테스트 게이트 (`server/src/app-api/gate.ts`, `front/src/core/server/gate.ts`, `front/src/ui/GateScreen.tsx`).
+- `grep -rn "⚠ 임시"`로 모두 찾을 수 있어야 한다. 지금 있는 임시 코드: 앱 테스트 게이트 (`server/src/app-api/gate.ts`, `front/src/core/server/gate.ts`, `front/src/ui/GateScreen.tsx`), 펌웨어 개발용 자동 초기화 (`hardware/main/dev_reset.c`, `menuconfig`의 MOIDA_DEV_RESET).
 
 ## 8. 이름·문서
 
