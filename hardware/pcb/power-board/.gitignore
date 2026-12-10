@@ -1,0 +1,8 @@
+# 생성 중간물: 주문에는 output/moida-power-gerber.zip만 쓴다
+output/gerber/
+__pycache__/
+*.kicad_pcb-bak
+*-backups/
+fp-info-cache
+*.lck
+*.kicad_prl
