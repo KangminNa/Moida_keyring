@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:NK;font-weight:400;src:url(noto-sans-kr-korean-400-normal.woff2) format('woff2')}
+@font-face{font-family:NK;font-weight:700;src:url(noto-sans-kr-korean-700-normal.woff2) format('woff2')}
+@font-face{font-family:NK;font-weight:900;src:url(noto-sans-kr-korean-900-normal.woff2) format('woff2')}
+@font-face{font-family:NL;font-weight:400;src:url(noto-sans-kr-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:NL;font-weight:700;src:url(noto-sans-kr-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:NL;font-weight:900;src:url(noto-sans-kr-latin-900-normal.woff2) format('woff2')}
+*{box-sizing:border-box}
+html,body{margin:0;width:1280px;height:720px;overflow:hidden;background:#f3f1ea;font-family:NL,NK,sans-serif;color:#1d1d1f}
+svg#root{position:absolute;left:0;top:0}
+#panel{position:absolute;left:880px;top:92px;width:370px;height:590px}
+.step{display:inline-block;background:#3a45b8;color:#fff;font-weight:700;font-size:15px;padding:4px 12px;border-radius:20px;letter-spacing:.5px}
+.title{font-size:31px;font-weight:900;line-height:1.25;margin:14px 0 18px}
+ul{list-style:none;padding:0;margin:0}
+li{font-size:18px;line-height:1.5;margin:0 0 12px;padding-left:30px;position:relative;transition:none}
+li b{color:#3a45b8}
+li .n{position:absolute;left:0;top:3px;width:22px;height:22px;border-radius:11px;background:#e3e5f8;color:#3a45b8;font-size:13px;font-weight:700;text-align:center;line-height:22px}
+li.cur .n{background:#3a45b8;color:#fff}
+.warn{margin-top:16px;background:#fff1ec;border-left:5px solid #e8590c;padding:10px 14px;font-size:16.5px;line-height:1.45;border-radius:4px}
+.warn b{color:#c2410c}
+#top{position:absolute;left:40px;top:24px;font-size:16px;font-weight:700;color:#55565e}
+#top span{color:#3a45b8}
+</style></head>
+<body>
+<svg id="root" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <radialGradient id="glowR"><stop offset="0" stop-color="#ff4a3d" stop-opacity="1"/><stop offset="1" stop-color="#ff4a3d" stop-opacity="0"/></radialGradient>
+    <radialGradient id="glowG"><stop offset="0" stop-color="#36e27a" stop-opacity="1"/><stop offset="1" stop-color="#36e27a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="solder" cx=".35" cy=".35"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#cfd5dc"/><stop offset="1" stop-color="#8d969f"/></radialGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-opacity=".25"/></filter>
+  </defs>
+  <g id="boardTop" filter="url(#sh)">
+    <rect x="0.05" y="0.05" width="50" height="34" rx="2" fill="#1d4f33"/>
+    <image href="c_F.Cu.svg" width="51.2572" height="34.6202"/>
+    <image href="c_F.Mask.svg" width="51.2572" height="34.6202"/>
+    <image href="c_F.SilkS.svg" width="51.2572" height="34.6202"/>
+  </g>
+  <g id="boardBot" filter="url(#sh)">
+    <rect x="1.2072" y="0.05" width="50" height="34" rx="2" fill="#1d4f33"/>
+    <image href="c_B.Cu.svg" width="51.2572" height="34.6202"/>
+    <image href="c_B.Mask.svg" width="51.2572" height="34.6202"/>
+    <image href="c_B.SilkS.svg" width="51.2572" height="34.6202"/>
+  </g>
+  <g id="ov"></g>
+  <rect x="40" y="700" width="1200" height="6" rx="3" fill="#dcd9cf"/>
+  <rect id="prog" x="40" y="700" width="0" height="6" rx="3" fill="#3a45b8"/>
+</svg>
+<div id="top">MOIDA KEY 전원 보드 v1 · <span>조립 설명서</span></div>
+<div id="panel"></div>
+<script>
+// ---------- 유틸 ----------
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = x => { x = clamp(x); return x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; };
+const seg = (t, a, b) => ease((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+let V = {x: 50, y: 150, s: 12};                  // 현재 기판 화면 배치 (mm → px)
+const T = (x, y) => [V.x + (x + 0.05) * V.s, V.y + (y + 0.05) * V.s];          // 윗면 좌표
+const B = (x, y) => [V.x + (51.2072 - x) * V.s, V.y + (y + 0.05) * V.s];       // 뒷면(뒤집은 모습) 좌표
+const J4 = [0, 1, 2, 3, 4].map(k => [28.0 + 2.54 * k, 2.8]);
+const J3 = [0, 1, 2, 3].map(k => [3.5 + 2.54 * k, 2.8]);
+const J2 = [[35, 30.5], [37, 30.5]];           // [-, +]
+
+function ring([x, y], r, t, color = '#ff3b30') {
+  const p = (Math.sin(t * 6) + 1) / 2;
+  return `<circle cx="${x}" cy="${y}" r="${r + p * 4}" fill="none" stroke="${color}" stroke-width="3" opacity="${.55 + .45 * p}"/>`;
+}
+function pill([x, y], text, color = '#3a45b8', anchor = 'start', fs = 15) {
+  const w = [...text].reduce((a, ch) => a + (ch.charCodeAt(0) > 0x1000 ? fs * 1.0 : fs * 0.6), 0) + 20;
+  const x0 = anchor === 'end' ? x - w : anchor === 'middle' ? x - w / 2 : x;
+  return `<g><rect x="${x0}" y="${y - fs * .9}" width="${w}" height="${fs * 1.8}" rx="${fs * .9}" fill="${color}"/>
+    <text x="${x0 + w / 2}" y="${y + fs * .35}" font-size="${fs}" font-weight="700" fill="#fff" text-anchor="middle">${text}</text></g>`;
+}
+function arrow([x1, y1], [x2, y2], color = '#ff3b30') {
+  const a = Math.atan2(y2 - y1, x2 - x1), h = 12;
+  return `<line x1="${x1}" y1="${y1}" x2="${x2 - Math.cos(a) * 6}" y2="${y2 - Math.sin(a) * 6}" stroke="${color}" stroke-width="4" stroke-linecap="round"/>
+   <polygon points="${x2},${y2} ${x2 - h * Math.cos(a - .45)},${y2 - h * Math.sin(a - .45)} ${x2 - h * Math.cos(a + .45)},${y2 - h * Math.sin(a + .45)}" fill="${color}"/>`;
+}
+// 핀헤더 (위에서 본 모습). pins: 패드 좌표 배열(mm), kind: male|female
+function header(pins, kind, dy = 0, op = 1) {
+  const s = V.s, p = 2.54 * s;
+  const [x0, y0] = T(pins[0][0], pins[0][1]);
+  const n = pins.length, y = y0 + dy * s;
+  let g = `<g opacity="${op}" filter="url(#sh)"><rect x="${x0 - p / 2}" y="${y - p / 2}" width="${p * n}" height="${p}" rx="2" fill="#1b1b1d"/>`;
+  for (let i = 0; i < n; i++) {
+    const cx = x0 + i * p;
+    g += kind === 'male'
+      ? `<rect x="${cx - .32 * s}" y="${y - .32 * s}" width="${.64 * s}" height="${.64 * s}" fill="#e2b74f"/>`
+      : `<rect x="${cx - .5 * s}" y="${y - .5 * s}" width="${s}" height="${s}" fill="#050505" stroke="#444" stroke-width="1"/>`;
+  }
+  return g + '</g>';
+}
+function jstHeader(dy = 0, op = 1) {
+  const [a] = [T(32.9, 28.0 + dy)], s = V.s;
+  return `<g opacity="${op}" filter="url(#sh)"><rect x="${a[0]}" y="${a[1]}" width="${6.2 * s}" height="${4.6 * s}" rx="2" fill="#efe9da" stroke="#b9ad8f"/>
+   <rect x="${a[0] + .6 * s}" y="${a[1] + .7 * s}" width="${5 * s}" height="${2.6 * s}" fill="#d8cfb8"/>
+   ${[0, 1].map(i => `<rect x="${a[0] + (1.8 + 2 * i) * s}" y="${a[1] + 1.6 * s}" width="${.6 * s}" height="${.6 * s}" fill="#c9a240"/>`).join('')}</g>`;
+}
+function joint([x, y], k) {
+  if (k <= 0) return '';
+  return `<circle cx="${x}" cy="${y}" r="${V.s * .95 * ease(k)}" fill="url(#solder)" stroke="#7d8790" stroke-width="1"/>`;
+}
+function iron([x, y], op = 1) {
+  return `<g opacity="${op}"><line x1="${x + 140}" y1="${y - 150}" x2="${x + 8}" y2="${y - 8}" stroke="#55595f" stroke-width="12" stroke-linecap="round"/>
+    <line x1="${x + 230}" y1="${y - 245}" x2="${x + 140}" y2="${y - 150}" stroke="#2b5fb0" stroke-width="26" stroke-linecap="round"/>
+    <line x1="${x + 10}" y1="${y - 10}" x2="${x}" y2="${y}" stroke="#a7adb4" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="${x}" cy="${y}" r="6" fill="#ffb347" opacity=".6"/></g>`;
+}
+function meter(reading, probes, op = 1, at = [700, 395]) {
+  const [mx, my] = at;
+  let g = `<g opacity="${op}">`;
+  const cols = ['#d62828', '#1d1d1f'];
+  probes.forEach((p, i) => {
+    if (!p) return;
+    const sx = mx + 50 + i * 50, sy = my + 160;
+    g += `<path d="M${sx},${sy} C${sx},${sy + 60} ${p[0] + (i ? 30 : -30)},${p[1] + 120} ${p[0]},${p[1] + 34}" fill="none" stroke="${cols[i]}" stroke-width="4"/>
+      <line x1="${p[0]}" y1="${p[1] + 34}" x2="${p[0]}" y2="${p[1] + 4}" stroke="${cols[i]}" stroke-width="7" stroke-linecap="round"/>
+      <line x1="${p[0]}" y1="${p[1] + 4}" x2="${p[0]}" y2="${p[1]}" stroke="#bfc5cc" stroke-width="3" stroke-linecap="round"/>`;
+  });
+  g += `<rect x="${mx}" y="${my}" width="150" height="165" rx="14" fill="#f2c230" stroke="#9c7a10" stroke-width="2" filter="url(#sh)"/>
+    <rect x="${mx + 14}" y="${my + 14}" width="122" height="52" rx="5" fill="#c9d6b8" stroke="#56623f"/>
+    <text x="${mx + 130}" y="${my + 53}" font-size="30" font-weight="700" fill="#1e2a12" text-anchor="end" font-family="NL">${reading}</text>
+    <circle cx="${mx + 75}" cy="${my + 112}" r="24" fill="#2a2a2a"/><line x1="${mx + 75}" y1="${my + 112}" x2="${mx + 75}" y2="${my + 92}" stroke="#eee" stroke-width="4"/>
+    <circle cx="${mx + 50}" cy="${my + 152}" r="6" fill="#d62828"/><circle cx="${mx + 100}" cy="${my + 152}" r="6" fill="#111"/></g>`;
+  return g;
+}
+function usbPlug(k) {                 // k: 0=멀리, 1=꽂힘
+  const [x, y] = T(9, 34), s = V.s, off = (1 - ease(k)) * 60;
+  return `<g opacity="${clamp(k * 3)}"><rect x="${x - 4.2 * s}" y="${y - 1.2 * s + off}" width="${8.4 * s}" height="${5 * s}" rx="${1.2 * s}" fill="#b9bfc6" stroke="#7d848c"/>
+    <rect x="${x - 5 * s}" y="${y + 3.4 * s + off}" width="${10 * s}" height="${6 * s}" rx="${2 * s}" fill="#2c2f36"/>
+    <rect x="${x - 2 * s}" y="${y + 9 * s + off}" width="${4 * s}" height="200" fill="#2c2f36"/></g>`;
+}
+function knob(on) {                   // 슬라이드 스위치 손잡이 (오른쪽 가장자리)
+  const s = V.s, yy = lerp(10.4, 12.7, on);
+  const [x, y] = T(49.55, yy);
+  return `<rect x="${x}" y="${y}" width="${1.9 * s}" height="${1.6 * s}" rx="2" fill="#e8e8e8" stroke="#666" stroke-width="1.5"/>`;
+}
+function led(p, color, k) {
+  if (k <= 0) return '';
+  const [x, y] = T(...p);
+  return `<circle cx="${x}" cy="${y}" r="${30}" fill="url(#${color})" opacity="${k}"/>`;
+}
+function battery(k, plugged) {
+  const op = clamp(k * 2), s = V.s;
+  const [px, py] = T(36, plugged ? 30.5 : 36.2);
+  const bx = 250, by = 598;
+  return `<g opacity="${op}">
+    <path d="M${bx + 140},${by + 10} C${bx + 140},${by - 30} ${px - 8},${py + 60} ${px - 6},${py + 18}" fill="none" stroke="#111" stroke-width="5"/>
+    <path d="M${bx + 160},${by + 10} C${bx + 160},${by - 30} ${px + 8},${py + 60} ${px + 6},${py + 18}" fill="none" stroke="#d62828" stroke-width="5"/>
+    <rect x="${px - 3 * s}" y="${py - 1.6 * s}" width="${6 * s}" height="${3.4 * s}" rx="2" fill="#fff" stroke="#999" filter="url(#sh)"/>
+    <rect x="${bx}" y="${by}" width="300" height="88" rx="10" fill="#c9ced6" stroke="#8a929c" stroke-width="2" filter="url(#sh)"/>
+    <text x="${bx + 150}" y="${by + 40}" font-size="22" font-weight="900" fill="#3b4048" text-anchor="middle">3.7V LiPo</text>
+    <text x="${bx + 150}" y="${by + 68}" font-size="15" fill="#3b4048" text-anchor="middle">1셀 · 400mAh 이상 · 보호회로</text></g>`;
+}
+function oled(op, screen, dy = 0) {   // J3에 꽂으면 모듈이 기판 왼쪽 위를 덮듯이 눕는다 (위에서 본 모습). dy: mm, 음수=위로 떠 있음
+  const s = V.s, cx = J3[0][0] + 3.81, lift = Math.min(1, -dy / 20);
+  const sc = 1 + .06 * Math.max(0, lift);
+  const [px, py] = T(cx, 2.8 + dy);
+  const w = 35.4 * s * sc, h = 33.5 * s * sc, x0 = px - w / 2, y0 = py - 1.6 * s * sc;
+  let g = `<g opacity="${op}">`;
+  if (lift > 0) g += `<rect x="${x0 + 10 * lift}" y="${y0 + 26 * lift + 10}" width="${w}" height="${h}" rx="${1.5 * s}" fill="#000" opacity="${.10 * op}"/>`;
+  g += `<g filter="url(#sh)"><rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="${1.5 * s}" fill="#1f4fb5"/>
+    <rect x="${x0 + 1.4 * s}" y="${y0 + 5.5 * s * sc}" width="${w - 2.8 * s}" height="${h - 12 * s * sc}" rx="2" fill="#0c0d10"/>`;
+  for (let i = 0; i < 4; i++) {
+    const x = px + (i - 1.5) * 2.54 * s * sc;
+    g += `<circle cx="${x}" cy="${py}" r="${.75 * s}" fill="#e2b74f"/><circle cx="${x}" cy="${py}" r="${.3 * s}" fill="#8a6d1f"/>`;
+    g += `<text x="${x}" y="${py + 2.6 * s * sc}" font-size="${1.15 * s}" fill="#fff" text-anchor="middle" font-weight="700">${['VCC', 'GND', 'SCK', 'SDA'][i]}</text>`;
+  }
+  if (screen > 0) {
+    const sx = x0 + w / 2, sy = y0 + 5.5 * s * sc + (h - 12 * s * sc) / 2;
+    g += `<g opacity="${screen}"><text x="${sx}" y="${sy}" font-size="${4.4 * s}" fill="#cfe9ff" text-anchor="middle" font-weight="900">O.D</text>
+      <text x="${sx}" y="${sy + 4.6 * s}" font-size="${2.2 * s}" fill="#cfe9ff" text-anchor="middle" font-weight="700">MOIDA KEY</text></g>`;
+  }
+  return g + '</g></g>';
+}
+// ESP32 DevKit (38핀 DevKitC 배열, 위=안테나)
+const DK = {x: 610, y: 120, s: 8};
+const DKL = ['3V3', 'EN', 'VP', 'VN', '34', '35', '32', '33', '25', '26', '27', '14', '12', 'GND', '13', 'D2', 'D3', 'CMD', '5V'];
+const DKR = ['GND', '23', '22', 'TX', 'RX', '21', 'GND', '19', '18', '5', '17', '16', '4', '0', '2', '15', 'D1', 'D0', 'CLK'];
+const dkPin = (side, name) => {
+  const list = side === 'L' ? DKL : DKR, i = list.indexOf(name);
+  return [DK.x + (side === 'L' ? 1.4 : 26.6) * DK.s, DK.y + (5 + i * 2.54) * DK.s];
+};
+function devkit(op, hl = []) {
+  const s = DK.s, w = 28 * s, h = 56 * s;
+  let g = `<g opacity="${op}" filter="url(#sh)"><rect x="${DK.x}" y="${DK.y}" width="${w}" height="${h}" rx="6" fill="#16171a"/>
+    <rect x="${DK.x + 4.5 * s}" y="${DK.y + 1 * s}" width="${19 * s}" height="${24 * s}" rx="3" fill="#c3c8cf"/>
+    <text x="${DK.x + 14 * s}" y="${DK.y + 15 * s}" font-size="13" text-anchor="middle" fill="#59606a" font-weight="700">ESP-WROOM-32</text>
+    <rect x="${DK.x + 10 * s}" y="${DK.y + h - 5 * s}" width="${8 * s}" height="${6 * s}" rx="2" fill="#9aa1a9"/>`;
+  [['L', DKL], ['R', DKR]].forEach(([side, list]) => list.forEach(n => {
+    const [x, y] = dkPin(side, n);
+    g += `<circle cx="${x}" cy="${y}" r="5" fill="#d6b04a"/><text x="${x + (side === 'L' ? 9 : -9)}" y="${y + 4}" font-size="10.5" fill="#cfd3d8" text-anchor="${side === 'L' ? 'start' : 'end'}">${n}</text>`;
+  }));
+  return g + '</g>';
+}
+function wire(a, b, color, k, viaRight) {
+  if (k <= 0) return '';
+  const c1 = [a[0], a[1] - 120], c2 = viaRight ? [b[0] + 90, b[1] - 40] : [b[0] - 90, b[1]];
+  const pts = [];
+  const n = Math.max(2, Math.round(60 * k));
+  for (let i = 0; i <= n; i++) {
+    const t = (i / 60), u = 1 - t;
+    pts.push([u * u * u * a[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * b[0],
+              u * u * u * a[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * b[1]]);
+  }
+  return `<polyline points="${pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>`;
+}
+
+// ---------- 장면 ----------
+const S = [];
+const scene = (dur, panel, draw) => S.push({dur, panel, draw});
+const MAIN = {x: 50, y: 150, s: 12};
+
+scene(6, {step: '시작', title: 'MOIDA KEY 전원 보드<br>조립 순서', items: [
+  ['준비물 확인 → 검사 → 납땜 3곳 → 전원 확인 → 연결', 1],
+  ['걸리는 시간: 약 30분, 납땜 <b>11개</b> 점', 2.2],
+  ['한 단계씩 멈춰 가며 따라 하세요', 3.4]]},
+  t => ({view: 'top', v: MAIN, op: seg(t, 0, .8), ov: ''}));
+
+scene(10, {step: '준비물', title: '필요한 것', items: [
+  ['JLCPCB에서 받은 <b>조립된 기판</b>', 0.4], ['1×5 <b>수</b> 핀헤더, 1×4 <b>암</b> 핀헤더', 1.4],
+  ['JST-PH 2.0 2핀 헤더 (선택)', 2.4], ['LiPo 3.7V 배터리, SH1106 OLED', 3.4],
+  ['ESP32 보드, 암암 점퍼선 5개', 4.4], ['인두기·납, <b>멀티미터</b>, USB-C 케이블', 5.4]]},
+  t => {
+    const items = [['기판', '#1d4f33'], ['1×5 수 헤더', '#1b1b1d'], ['1×4 암 헤더', '#1b1b1d'], ['JST 헤더', '#b9ad8f'], ['LiPo 배터리', '#8a929c'],
+      ['OLED', '#1f4fb5'], ['ESP32', '#16171a'], ['점퍼선 ×5', '#d62828'], ['인두기·납', '#2b5fb0'], ['멀티미터', '#c9a01a'], ['USB-C 케이블', '#2c2f36']];
+    let g = '';
+    items.forEach(([n, c], i) => {
+      const k = seg(t, .3 + i * .45, .8 + i * .45), x = 60 + (i % 4) * 200, y = 150 + Math.floor(i / 4) * 160;
+      g += `<g opacity="${k}" transform="translate(0 ${(1 - k) * 20})"><rect x="${x}" y="${y}" width="180" height="135" rx="16" fill="#fff" filter="url(#sh)"/>
+        <rect x="${x + 55}" y="${y + 22}" width="70" height="50" rx="8" fill="${c}"/>
+        <text x="${x + 90}" y="${y + 108}" font-size="18" font-weight="700" text-anchor="middle">${n}</text></g>`;
+    });
+    return {view: 'none', ov: g};
+  });
+
+scene(11, {step: 'STEP 1', title: '받은 기판 검사', items: [
+  ['부품이 빠지거나 <b>뒤집힌 것</b>이 없는지 봅니다', 0.3],
+  ['다이오드 D3의 띠는 <b>위쪽</b>', 2.6],
+  ['멀티미터 <b>저항(Ω)</b>: J4의 3V3–GND가 0Ω(삐 소리)이면 안 됨', 5.2]],
+  warn: '삐 소리가 나면 <b>쇼트</b>입니다. 전원을 넣지 말고 납땜 상태를 확인하세요.'},
+  t => {
+    let g = '';
+    const spots = [[14.9, 16, 'U1 충전 IC'], [36, 20.8, 'U2 보호 IC'], [42.6, 12, 'U3 LDO'], [36, 25, 'Q1'], [27.2, 19.6, 'Q2']];
+    spots.forEach(([x, y, n], i) => { if (t > .4 + i * .35 && t < 2.6) g += ring(T(x, y), 22, t, '#ffb020'); });
+    if (t > 2.6 && t < 5.2) { g += ring(T(30.4, 17.75), 14, t); g += pill([T(30.4, 17.75)[0] + 26, T(30.4, 17.75)[1] - 30], 'D3 띠 = 위', '#ff3b30'); }
+    if (t > 5.2) {
+      const k = seg(t, 5.2, 6.2);
+      g += meter(t > 6.4 ? '0L' : '---', [T(...J4[3]), T(...J4[2])].map(p => [p[0], p[1] - 70 * (1 - k)]), k);
+      g += pill([T(...J4[3])[0] - 30, T(...J4[3])[1] - 40], '3V3', '#d62828', 'middle', 13) + pill([T(...J4[2])[0] - 30, T(...J4[2])[1] - 40], 'GND', '#1d1d1f', 'middle', 13);
+      if (t > 6.6) g += pill([775, 585], '정상: 0Ω 아님', '#16a34a', 'middle');
+    }
+    return {view: 'top', v: MAIN, ov: g};
+  });
+
+function solderScene(pins, kind, name, dur) {
+  return t => {
+    let g = '';
+    const n = pins.length;
+    const tFlip = 3.2, tFirst = 4.6, tCheck = 5.8, tRest = 7.2;
+    if (t < tFlip) {
+      const k = seg(t, .4, 1.8);
+      g += kind === 'jst' ? jstHeader(-12 * (1 - k), k) : header(pins, kind, -12 * (1 - k), k);
+      if (t > 1.9) g += pill([T(...pins[0])[0], T(...pins[0])[1] + 48], '윗면에서 꽂기', '#3a45b8');
+      return {view: 'top', v: MAIN, ov: g};
+    }
+    // 뒷면
+    const done = i => i === 0 ? seg(t, tFirst - .6, tFirst) : seg(t, tRest + (i - 1) * .55, tRest + (i - 1) * .55 + .4);
+    pins.forEach((p, i) => g += joint(B(...p), done(i)));
+    let cur = -1;
+    if (t > tFirst - 1 && t < tFirst + .2) cur = 0;
+    for (let i = 1; i < n; i++) if (t > tRest + (i - 1) * .55 - .3 && t < tRest + (i - 1) * .55 + .45) cur = i;
+    if (cur >= 0) g += iron(B(...pins[cur]));
+    if (t > tFirst && t < tRest) g += pill([B(...pins[0])[0] - 40, B(...pins[0])[1] + 52], '첫 핀만 먼저', '#ff7a00', 'end');
+    if (t > tCheck && t < tRest) g += pill([640, 600], '기판에 수직인지 확인 → 아니면 첫 핀만 다시 녹여 바로잡기', '#3a45b8', 'middle', 15);
+    if (t > tRest + (n - 1) * .55 + .6) g += pill([B(...pins[0])[0], B(...pins[0])[1] + 52], '반짝이는 산 모양이면 OK', '#16a34a', 'middle');
+    return {view: 'bot', v: MAIN, ov: g, op: seg(t, tFlip, tFlip + .5)};
+  };
+}
+scene(12.5, {step: 'STEP 2', title: 'J4 · ESP32 연결 헤더<br>(1×5 수 핀헤더)', items: [
+  ['<b>짧은</b> 쪽 핀을 윗면에서 꽂습니다', 0.3], ['기판을 뒤집어 뒷면에서 납땜', 3.2],
+  ['<b>첫 핀만</b> 납땜하고 수직을 맞춘 뒤', 4.6], ['나머지 핀을 납땜', 7.2]],
+  warn: '인두는 2~3초만 대고, 납은 핀과 패드에 <b>같이</b> 닿게.'},
+  solderScene(J4, 'male', 'J4'));
+scene(10.5, {step: 'STEP 3', title: 'J3 · OLED 소켓<br>(1×4 암 핀헤더)', items: [
+  ['소켓을 윗면 J3 자리에 꽂습니다', 0.3], ['뒷면에서 첫 핀 → 수직 확인 → 나머지', 3.2]],
+  warn: '소켓이 기울면 OLED가 비스듬히 섭니다. 첫 핀 뒤에 꼭 확인하세요.'},
+  solderScene(J3, 'female', 'J3'));
+scene(9.5, {step: 'STEP 4', title: 'J2 · 배터리 커넥터<br>(선택)', items: [
+  ['JST-PH 헤더를 J2 자리에 꽂고 뒷면 납땜', 0.3],
+  ['커넥터 대신 배터리 선을 <b>B+ / B-</b> 패드에 바로 납땜해도 됩니다', 3.4]]},
+  t => {
+    if (t < 3.2) {
+      const k = seg(t, .4, 1.8);
+      let g = jstHeader(-12 * (1 - k), k);
+      if (t > 1.9) g += pill([T(41.5, 30.5)[0] - 20, T(41.5, 30.5)[1] - 42], 'B+', '#d62828', 'middle') + pill([T(31, 30.5)[0] + 20, T(31, 30.5)[1] - 42], 'B-', '#1d1d1f', 'middle');
+      return {view: 'top', v: MAIN, ov: g};
+    }
+    let g = '';
+    J2.forEach((p, i) => g += joint(B(...p), seg(t, 3.8 + i * .8, 4.2 + i * .8)));
+    if (t > 3.6 && t < 5.6) g += iron(B(...J2[t < 4.6 ? 0 : 1]));
+    return {view: 'bot', v: MAIN, ov: g, op: seg(t, 3.2, 3.7)};
+  });
+
+scene(13, {step: 'STEP 5', title: '첫 전원 확인<br>(배터리 없이)', items: [
+  ['스위치 <b>OFF</b>(위쪽), 배터리·OLED·ESP32 없이', 0.3],
+  ['기판 USB-C에 5V 연결', 1.8],
+  ['C4 양 끝 = <b>약 4.6V</b>', 3.6],
+  ['스위치 <b>ON</b>(아래쪽) → J4 3V3–GND = <b>3.3V</b>', 7.4]],
+  warn: '숫자가 다르면 여기서 멈추고 확인하세요. 다음 단계로 넘어가면 원인 찾기가 어려워집니다.'},
+  t => {
+    const on = seg(t, 7.0, 7.6);
+    let g = header(J4, 'male') + header(J3, 'female') + jstHeader() + usbPlug(seg(t, 1.6, 2.8)) + knob(on);
+    g += pill([T(51, on > .5 ? 17.4 : 6.5)[0] + 6, T(51, on > .5 ? 17.4 : 6.5)[1]], on > .5 ? 'ON' : 'OFF', on > .5 ? '#16a34a' : '#666', 'start', 14);
+    if (t > 3.4 && t < 7) {
+      const k = seg(t, 3.4, 4.3);
+      g += meter(t > 4.6 ? '4.62V' : '---', [T(44.9, 17.425), T(44.9, 18.975)].map(p => [p[0], p[1] - 60 * (1 - k)]), k);
+    }
+    if (t > 7.6) {
+      const k = seg(t, 7.6, 8.5);
+      g += meter(t > 8.9 ? '3.30V' : '---', [T(...J4[3]), T(...J4[2])].map(p => [p[0], p[1] - 60 * (1 - k)]), k);
+    }
+    if (t < 1.6) g += ring(T(49.9, 11.2), 18, t);
+    return {view: 'top', v: MAIN, ov: g};
+  });
+
+scene(10, {step: 'STEP 6', title: '배터리 극성 확인', items: [
+  ['멀티미터 <b>빨강</b>을 배터리 빨간 선, <b>검정</b>을 검은 선에', 0.3],
+  ['<b>+3.x V</b>로 나오면 빨간 선이 +', 3.4],
+  ['기판의 <b>+</b> 표시(오른쪽)와 같은 쪽인지 확인', 5.6]],
+  warn: '<b>-3.x V</b>처럼 마이너스가 나오면 극성이 반대입니다. 그대로 꽂으면 보호회로와 충전 IC가 망가질 수 있습니다.'},
+  t => {
+    let g = header(J4, 'male') + header(J3, 'female') + jstHeader() + knob(0) + battery(seg(t, 0, .8), false);
+    const [px, py] = T(36, 36.2);
+    const k = seg(t, 1.2, 2.2);
+    if (t > 1.2) g += meter(t > 2.8 ? '+3.84V' : '---', [[px + 6, py + 16 - 40 * (1 - k)], [px - 6, py + 16 - 40 * (1 - k)]], k, [690, 330]);
+    if (t > 5.6) { g += ring(T(43.7, 28.4), 16, t); g += ring(T(29.2, 28.4), 16, t, '#555'); }
+    return {view: 'top', v: MAIN, ov: g};
+  });
+
+scene(13, {step: 'STEP 7', title: '배터리 연결과 충전', items: [
+  ['USB-C를 빼고 스위치 OFF 상태에서 배터리 연결', 0.3],
+  ['USB-C를 꽂으면 <b style="color:#e03131">빨강 LED</b> = 충전 중', 3.2],
+  ['다 차면 <b style="color:#2f9e44">초록 LED</b>', 5.6],
+  ['USB-C를 빼고 스위치 ON → J4 3V3 = <b>3.3V</b> (배터리로 동작)', 8.0]]},
+  t => {
+    const usb = t < 7.6 ? seg(t, 3.0, 3.8) : 1 - seg(t, 7.6, 8.2);
+    const on = seg(t, 8.4, 9.0);
+    let g = header(J4, 'male') + header(J3, 'female') + jstHeader() + battery(1, t > .6) + usbPlug(usb) + knob(on);
+    const charging = t > 3.8 && t < 5.6, full = t > 5.6 && t < 7.6;
+    g += led([20.2, 15.365], 'glowR', charging ? .6 + .4 * Math.sin(t * 5) : 0);
+    g += led([20.2, 17.0], 'glowG', full ? 1 : 0);
+    if (charging) g += pill([T(20.2, 15.365)[0] + 30, T(20.2, 15.365)[1] - 30], '충전 중', '#e03131');
+    if (full) g += pill([T(20.2, 17.0)[0] + 30, T(20.2, 17.0)[1] + 34], '완료', '#2f9e44');
+    if (t > 9.2) {
+      const k = seg(t, 9.2, 10);
+      g += meter(t > 10.3 ? '3.30V' : '---', [T(...J4[3]), T(...J4[2])].map(p => [p[0], p[1] - 60 * (1 - k)]), k);
+    }
+    return {view: 'top', v: MAIN, ov: g};
+  });
+
+const SMALL = {x: 150, y: 360, s: 8};
+scene(10, {step: 'STEP 8', title: 'OLED 꽂기', items: [
+  ['스위치 <b>OFF</b>', 0.3],
+  ['모듈의 핀 이름이 소켓 옆 <b>VCC GND SCK SDA</b>와 같은 순서인지 확인', 1.6],
+  ['맞으면 J3 소켓에 꽂습니다. 모듈이 <b>기판 왼쪽 위를 덮듯이</b> 눕습니다', 4.6]],
+  warn: '순서가 다르면 소켓에 꽂지 말고 점퍼선으로 이름끼리 연결하세요. VCC와 GND가 바뀌면 OLED가 망가집니다.'},
+  t => {
+    V = SMALL;
+    const k = seg(t, 4.6, 6.2);
+    let g = header(J4, 'male') + header(J3, 'female') + jstHeader() + knob(0);
+    if (t > 1.6 && t < 4.6) J3.forEach((p, i) => {
+      g += ring(T(p[0], p[1] - 1.9), 10, t, '#ffb020');
+    });
+    g += oled(clamp(t * 2), 0, -36 * (1 - k));
+    if (t > 1.6 && t < 4.6) J3.forEach((p, i) => g += ring(T(J3[0][0] + 3.81 + (i - 1.5) * 2.54 * 1.06, 2.8 - 36 + 2.6), 12, t, '#ffb020'));
+    if (t > 4.6 && t < 6.2) g += arrow(T(-4, -5), T(-4, 8), '#3a45b8');
+    if (t > 6.6) g += pill([T(25.6, 38.6)[0], T(25.6, 38.6)[1]], '기판 왼쪽을 덮으면 정상', '#16a34a', 'middle', 15);
+    return {view: 'top', v: SMALL, ov: g};
+  });
+
+const W = [['SDA', 'R', '21', '#2f6fde'], ['SCL', 'R', '22', '#f2b705'], ['GND', 'R', 'GND', '#222'], ['3V3', 'L', '3V3', '#e03131'], ['BAT', 'L', '34', '#2f9e44']];
+scene(14, {step: 'STEP 9', title: 'ESP32에 연결<br>(암암 점퍼선 5개)', items: [
+  ['SDA → <b>21</b>', 1.0], ['SCL → <b>22</b>', 2.8], ['GND → <b>GND</b>', 4.6], ['3V3 → <b>3V3</b> (5V 아님!)', 6.4], ['BAT → <b>34</b>', 8.2]],
+  warn: '핀 위치는 보드마다 다릅니다. 그림이 아니라 <b>보드에 인쇄된 이름</b>을 보고 꽂으세요.'},
+  t => {
+    V = {x: 130, y: 360, s: 8};
+    let g = header(J4, 'male') + header(J3, 'female') + jstHeader() + knob(0) + oled(1, 0) + devkit(seg(t, 0, .8));
+    W.forEach(([from, side, to, c], i) => {
+      const k = seg(t, 1.0 + i * 1.8, 2.3 + i * 1.8);
+      const a = T(...J4[i]), b = dkPin(side, to);
+      g += wire(a, b, c, k, side === 'R');
+      if (k > .98) g += `<circle cx="${b[0]}" cy="${b[1]}" r="9" fill="none" stroke="${c}" stroke-width="3"/>`;
+      if (t > 1.0 + i * 1.8 && t < 2.6 + i * 1.8) g += pill([a[0], a[1] + 40], from, c, 'middle', 14);
+    });
+    return {view: 'top', v: V, ov: g};
+  });
+
+scene(11, {step: 'STEP 10', title: '전원 켜기', items: [
+  ['스위치를 아래(<b>ON</b>)로', 0.3], ['OLED에 화면이 뜨면 완성', 1.8],
+  ['펌웨어를 올릴 때는 <b>먼저 스위치 OFF</b> 후 ESP32에 USB 연결', 4.6]],
+  warn: '스위치 ON 상태로 ESP32에 USB를 꽂으면 두 3.3V 전원이 부딪힙니다. 충전은 스위치가 OFF여도 됩니다.'},
+  t => {
+    V = {x: 130, y: 360, s: 8};
+    const on = seg(t, .4, 1.0);
+    let g = header(J4, 'male') + header(J3, 'female') + jstHeader() + knob(on) + oled(1, seg(t, 1.4, 2.2)) + devkit(1);
+    W.forEach(([from, side, to, c], i) => g += wire(T(...J4[i]), dkPin(side, to), c, 1, side === 'R'));
+    if (t > 4.6) g += pill([700, 600], 'ESP32 USB 꽂기 전 → 스위치 OFF', '#e8590c', 'middle', 16);
+    return {view: 'top', v: V, ov: g};
+  });
+
+scene(9, {step: '끝', title: '마지막 점검', items: [
+  ['납땜 11곳이 모두 반짝이는 산 모양', 0.3], ['스위치 OFF에서 배터리 극성 확인 후 연결', 1.2],
+  ['USB-C로 충전 → 빨강, 완료 → 초록', 2.1], ['ESP32 연결 5선: 21 · 22 · GND · 3V3 · 34', 3.0],
+  ['펌웨어 올릴 땐 스위치 OFF', 3.9]]},
+  t => ({view: 'top', v: MAIN, op: 1, ov: `<text x="358" y="640" font-size="22" font-weight="700" text-anchor="middle" fill="#3a45b8" opacity="${seg(t, 4.5, 5.5)}">자세한 내용: hardware/pcb/power-board/README.md</text>`}));
+
+const TOTAL = S.reduce((a, s) => a + s.dur, 0);
+let lastPanel = -1;
+function render(time) {
+  let t = time, i = 0;
+  while (i < S.length - 1 && t >= S[i].dur) { t -= S[i].dur; i++; }
+  const sc = S[i];
+  V = MAIN;
+  const r = sc.draw(t);
+  if (r.v) V = r.v;
+  const fade = seg(t, 0, .45) * (1 - seg(t, sc.dur - .35, sc.dur));
+  const bt = document.getElementById('boardTop'), bb = document.getElementById('boardBot');
+  const tf = `translate(${V.x} ${V.y}) scale(${V.s})`;
+  bt.setAttribute('transform', tf); bb.setAttribute('transform', tf);
+  const bop = r.op === undefined ? 1 : r.op;
+  bt.setAttribute('opacity', r.view === 'top' ? fade * bop : r.view === 'bot' ? fade * (1 - bop) : 0);
+  bb.setAttribute('opacity', r.view === 'bot' ? fade * bop : 0);
+  const ov = document.getElementById('ov');
+  ov.innerHTML = r.ov + (r.view === 'bot' ? pill([V.x + 25.6 * V.s, V.y - 22], '뒷면 (뒤집은 모습)', '#555', 'middle', 15) : '');
+  ov.setAttribute('opacity', fade);
+  // 오른쪽 설명
+  const p = sc.panel;
+  let curIdx = -1;
+  p.items.forEach((it, k) => { if (t >= it[1]) curIdx = k; });
+  document.getElementById('panel').style.opacity = fade;
+  document.getElementById('panel').innerHTML = `<span class="step">${p.step}</span><div class="title">${p.title}</div><ul>` +
+    p.items.map((it, k) => `<li class="${k === curIdx ? 'cur' : ''}" style="opacity:${clamp((t - it[1]) * 3)};transform:translateY(${(1 - clamp((t - it[1]) * 3)) * 8}px)"><span class="n">${k + 1}</span>${it[0]}</li>`).join('') +
+    `</ul>` + (p.warn ? `<div class="warn" style="opacity:${clamp((t - (p.items[p.items.length - 1][1] + .6)) * 2)}">⚠ ${p.warn}</div>` : '');
+  document.getElementById('prog').setAttribute('width', 1200 * time / TOTAL);
+}
+window.TOTAL = TOTAL;
+render(0);
+</script>
+</body></html>

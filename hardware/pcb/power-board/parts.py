@@ -93,7 +93,7 @@ PARTS = [
     # --- 커넥터: OLED 소켓(모듈 핀 순서 VCC GND SCK SDA), ESP32 연결 헤더 ---
     ("J3", ("Connector_PinSocket_2.54mm", "PinSocket_1x04_P2.54mm_Vertical"), 3.5, 2.8, 90, "OLED", "",
      {"1": V33, "2": GND, "3": SCL, "4": SDA}, False),
-    ("J4", ("Connector_PinHeader_2.54mm", "PinHeader_1x05_P2.54mm_Vertical"), 18.5, 2.8, 90, "ESP32", "",
+    ("J4", ("Connector_PinHeader_2.54mm", "PinHeader_1x05_P2.54mm_Vertical"), 28.0, 2.8, 90, "ESP32", "",
      {"1": SDA, "2": SCL, "3": GND, "4": V33, "5": BATADC}, False),
 
     ("H1", ("MountingHole", "MountingHole_2.2mm_M2"), 46.5, 3.5, 0, "M2", "", {}, False),
