@@ -3,7 +3,7 @@
 //  GET /lookup/bus/stops?q=강변역      정류장 이름(또는 5자리 번호) 검색 → 정류장마다 다음 정류장(방향)·노선
 //  GET /lookup/bus/stops/:arsId        정류장 하나 → 노선과 각 노선의 방면
 //  GET /lookup/subway/stations?q=강변  역 이름 → 그 역의 호선과 호선별 방면
-//  GET /lookup/meal/places?q=가락고    점심 메뉴 식당 검색 (지금은 학교 급식, NEIS)
+//  GET /lookup/meal/places?q=가락고    점심 메뉴 식당 검색: 삼성전자 사내식당(PlanEAT) + 학교 급식(NEIS)
 //
 // 외부 API는 도착 정보와 같은 키를 쓴다 (DATA_GO_KR_KEY, SEOUL_OPEN_DATA_KEY).
 // 정류장·노선은 잘 바뀌지 않으므로 하루 캐시해 API 한도를 아낀다.
@@ -22,6 +22,7 @@ import { LINE_ID, LINE_NAME } from '../adapters/seoulSubway';
 import { SEOUL_BUS_BASE, SEOUL_SUBWAY_BASE, UPSTREAM_TIMEOUT_MS, parseBusEnvelope, parseSubwayEnvelope } from '../adapters/seoulApi';
 import { DAY_MS, MINUTE_MS } from '../lib/time';
 import { neisCall, placesFromSchools } from '../adapters/neis';
+import { planeatGet, searchStores, storesFromTree, type PlaneatStore } from '../adapters/planeat';
 import type { MealPlace } from '@moida/shared';
 import type { AppAuthenticate } from '../http/appAuth';
 
@@ -194,11 +195,21 @@ export function lookupRoutes(deps: LookupDeps) {
   r.get('/meal/places', async (c) => {
     const q = (c.req.query('q') ?? '').trim();
     if (q.length < 2) return apiError(c, 400, '두 글자 이상 입력하세요.');
-    const found = await cached<MealPlace[]>(`lookup:meal:q:${q}`, DAY_MS, async () => {
-      const res = await neisCall('schoolInfo', { SCHUL_NM: q }, (await secrets.get('NEIS_KEY')) || undefined);
-      return res.ok ? { ok: true, value: placesFromSchools(res.rows) } : { ok: false, status: 502, error: res.error };
-    });
-    return send(c, found, (items) => ({ items }));
+    // 사내식당 목록(50곳 안팎)은 통째로 하루 캐시하고 여기서 거른다. 학교는 NEIS에 이름으로 묻는다
+    const [stores, schools] = await Promise.all([
+      cached<PlaneatStore[]>('lookup:meal:planeat:stores', DAY_MS, async () => {
+        const res = await planeatGet('/storTree');
+        return res.ok ? { ok: true, value: storesFromTree(res.value) } : { ok: false, status: 502, error: res.error };
+      }),
+      cached<MealPlace[]>(`lookup:meal:q:${q}`, DAY_MS, async () => {
+        const res = await neisCall('schoolInfo', { SCHUL_NM: q }, (await secrets.get('NEIS_KEY')) || undefined);
+        return res.ok ? { ok: true, value: placesFromSchools(res.rows) } : { ok: false, status: 502, error: res.error };
+      }),
+    ]);
+    // 한쪽이 안 되어도 다른 쪽 결과는 보여 준다
+    if (!stores.ok && !schools.ok) return send(c, schools, () => null);
+    const items = [...(stores.ok ? searchStores(stores.value, q) : []), ...(schools.ok ? schools.value : [])];
+    return c.json({ items });
   });
 
   return r;

@@ -1,10 +1,12 @@
 // 점심 메뉴 — 식당 검색 결과와 식단 정리. 서버(검색·어댑터)와 앱(고르기 화면)이 같이 쓴다.
 //
-// 식당 id = "<출처>:<출처 안의 번호>". 지금 출처는 NEIS(전국 초·중·고 급식, 교육부 공식 API) 하나.
-//   neis:B10:7010057 = 시도교육청 코드 B10, 학교 코드 7010057
-// 사내식당(웰스토리·신세계푸드 등)은 공식 API가 없어 아직 넣지 않았다.
+// 식당 id = "<출처>:<출처 안의 번호>"
+//   neis:B10:7010057                   NEIS(전국 초·중·고 급식, 교육부 공식 API). 시도교육청 B10, 학교 7010057
+//   planeat:RH3_K_001:K_KR_017:CAF04   PlanEAT Choice(삼성전자 사내식당, 신세계 계열 시스템. 공개 문서 없는 앱용 API)
+//                                      식당 코드가 여럿인 곳은 +로 잇는다 (CAF10+CAF44)
+// 웰스토리 자체 앱(로그인 필요)은 넣지 않았다.
 
-export type MealSource = 'neis';
+export type MealSource = 'neis' | 'planeat';
 
 /** 검색으로 찾은 식당 하나 */
 export interface MealPlace {
@@ -18,11 +20,21 @@ export interface MealDay {
   date: string;       // YYYYMMDD (한국 날짜)
   dishes: string[];   // 정리한 음식 이름
   kcal?: number;
+  /** 코너마다 하나씩 고르는 식당(사내식당): 메인을 따로 고르지 않고 첫 코너를 크게, 나머지 코너를 작게 */
+  choices?: boolean;
 }
 
-export function parseMealId(id: string | undefined): { source: MealSource; office: string; school: string } | null {
-  const m = /^neis:([A-Z]\d{2}):(\d{7})$/.exec((id ?? '').trim());
-  return m ? { source: 'neis', office: m[1], school: m[2] } : null;
+export type MealId =
+  | { source: 'neis'; office: string; school: string }
+  | { source: 'planeat'; busi: string; comp: string; stor: string };
+
+export function parseMealId(id: string | undefined): MealId | null {
+  const s = (id ?? '').trim();
+  const n = /^neis:([A-Z]\d{2}):(\d{7})$/.exec(s);
+  if (n) return { source: 'neis', office: n[1], school: n[2] };
+  const p = /^planeat:([A-Z0-9_]{1,20}):([A-Z0-9_]{1,20}):([A-Z0-9_]{1,20}(?:\+[A-Z0-9_]{1,20}){0,3})$/.exec(s);
+  if (p) return { source: 'planeat', busi: p[1], comp: p[2], stor: p[3] };
+  return null;
 }
 
 /** NEIS 식단 "칼슘강화찹쌀밥 <br/>된장찌개 (5.6)<br/>…" → ["칼슘강화찹쌀밥", "된장찌개", …] (알레르기 번호·표시 기호 뺌) */
@@ -95,11 +107,12 @@ export function mealDayLabel(date: string, nowSec: number): string {
   return `${m}/${d} (${WEEKDAY[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`;
 }
 
-/** 위젯 데이터: label "점심 · {place}", 큰 글씨 menu, 작은 글씨 sides, 아래 when */
-export function mealWidgetData(place: string, days: MealDay[], nowSec: number): Record<string, string> {
+/** 위젯 데이터: label "점심 · {place}", 큰 글씨 menu, 작은 글씨 sides, 아래 when. hours: 식당 운영 시간("11:10~13:30") */
+export function mealWidgetData(place: string, days: MealDay[], nowSec: number, hours = ''): Record<string, string> {
   const day = pickMealDay(days, nowSec);
-  if (!day) return { place, menu: '급식 없음', sides: '', when: '다음 식단이 아직 없어요' };
-  const { main, sides } = splitMain(day.dishes);
-  const when = [mealDayLabel(day.date, nowSec), day.kcal ? `${Math.round(day.kcal)}kcal` : ''].filter(Boolean).join(' · ');
+  if (!day) return { place, menu: '메뉴 없음', sides: '', when: '다음 식단이 아직 없어요' };
+  const { main, sides } = day.choices ? { main: day.dishes[0], sides: day.dishes.slice(1) } : splitMain(day.dishes);
+  const extra = day.choices ? hours : day.kcal ? `${Math.round(day.kcal)}kcal` : '';
+  const when = [mealDayLabel(day.date, nowSec), extra].filter(Boolean).join(' · ');
   return { place, menu: main, sides: sides.join(' · '), when };
 }

@@ -3,8 +3,7 @@
 //   응답: { "<서비스>": [ { head: [ {list_total_count}, {RESULT: {CODE, MESSAGE}} ] }, { row: [...] } ] }
 //   결과 없음: { RESULT: { CODE: "INFO-200", ... } }
 
-import { cleanDishes, fail, kstYmd, lunchMockData, mealWidgetData, nowSec, parseMealId, secondsToMealSwitch, type AdapterResponse, type MealDay, type MealPlace } from '@moida/shared';
-import type { ServerAdapter } from './types';
+import { cleanDishes, type MealDay, type MealPlace } from '@moida/shared';
 import { UPSTREAM_TIMEOUT_MS } from './seoulApi';
 
 export const NEIS_BASE = 'https://open.neis.go.kr/hub';
@@ -61,40 +60,3 @@ export function daysFromMeals(rows: Row[]): MealDay[] {
     })
     .filter((d) => /^\d{8}$/.test(d.date));
 }
-
-const SAMPLE_DAYS = (now: number): MealDay[] => [
-  { date: kstYmd(now), dishes: ['기장밥', '돈육김치찌개', '제육볶음', '계란말이', '배추김치'], kcal: 812 },
-  { date: kstYmd(now, 1), dishes: ['카레라이스', '유부장국', '치킨까스', '깍두기'], kcal: 760 },
-];
-
-/**
- * 점심 메뉴. id가 없으면(검색해서 고르지 않음) 예시 메뉴.
- * load는 오늘부터 7일 식단을 받아 두고(하루 단위 캐시), select가 지금 시각에 맞는 날을 고른다 (점심 지나면 다음 날).
- */
-export const meal: ServerAdapter = {
-  name: 'meal',
-  uses: ['NEIS_KEY'],
-  cacheKey: (p) => `${p.id ?? ''}|${p.place ?? ''}|${kstYmd(nowSec())}`,
-  async load(p, { secrets }) {
-    const id = parseMealId(p.id);
-    if (!id) return lunchMockData(p);
-    const now = nowSec();
-    const r = await neisCall(
-      'mealServiceDietInfo',
-      { ATPT_OFCDC_SC_CODE: id.office, SD_SCHUL_CODE: id.school, MMEAL_SC_CODE: '2', MLSV_FROM_YMD: kstYmd(now), MLSV_TO_YMD: kstYmd(now, 7) },
-      secrets.NEIS_KEY,
-    );
-    if (!r.ok) return fail(r.error, r.error === 'UPSTREAM_TIMEOUT' ? 60 : 600);
-    return { ok: true, fetched_at: now, ttl: 3 * 3600, data: { place: p.place || '급식', days: daysFromMeals(r.rows) } };
-  },
-  select(res): AdapterResponse {
-    const days = res.data?.days;
-    if (!res.ok || !Array.isArray(days)) return res;   // 예시 메뉴·오류는 그대로
-    const now = nowSec();
-    // 점심이 지나면(14시) 다음 날 메뉴로 바뀌도록 그때 다시 받게 한다
-    return { ...res, ttl: Math.min(res.ttl, secondsToMealSwitch(now)), data: mealWidgetData(String(res.data?.place ?? ''), days as MealDay[], now) };
-  },
-  async mock(p) {
-    return { ok: true, fetched_at: nowSec(), ttl: 600, data: { place: p.place || '가락고등학교', days: SAMPLE_DAYS(nowSec()) } };
-  },
-};

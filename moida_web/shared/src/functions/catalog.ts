@@ -129,7 +129,7 @@ export const CATALOG: FunctionDefinition[] = [
     id: 'lunch',
     version: 3,
     name: '점심 메뉴',
-    description: '식당을 검색해서 고르면 오늘 점심 메뉴를 보여 줘요. 점심이 지나면 다음 메뉴를 보여 줘요. 지금은 전국 초·중·고 급식을 찾을 수 있어요.',
+    description: '식당을 검색해서 고르면 오늘 점심 메뉴를 보여 줘요. 점심이 지나면 다음 메뉴를 보여 줘요. 지금은 삼성전자 사내식당과 전국 초·중·고 급식을 찾을 수 있어요.',
     category: 'daily',
     picker: 'meal',
     settings: [

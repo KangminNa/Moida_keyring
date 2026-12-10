@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanDishes, mealWidgetData, pickMealDay, secondsToMealSwitch, splitMain, type MealDay } from '@moida/shared';
-import { daysFromMeals, meal, parseNeis, placesFromSchools } from './neis';
+import { daysFromMeals, parseNeis, placesFromSchools } from './neis';
+import { meal } from './meal';
 
 /** 한국 시간 → epoch 초 */
 const kst = (s: string) => Date.parse(`${s}+09:00`) / 1000;
@@ -59,7 +60,7 @@ describe('점심 메뉴 (NEIS)', () => {
     expect(pickMealDay(days, kst('2026-12-11T15:00:00'))?.date).toBe('20261214');
     expect(mealWidgetData('가락고', days, kst('2026-12-11T09:00:00'))).toEqual({ place: '가락고', menu: '돈까스', sides: '', when: '오늘' });
     expect(mealWidgetData('가락고', days, kst('2026-12-11T15:00:00')).when).toBe('12/14 (월)');
-    expect(mealWidgetData('가락고', [], kst('2026-12-11T09:00:00')).menu).toBe('급식 없음');
+    expect(mealWidgetData('가락고', [], kst('2026-12-11T09:00:00')).menu).toBe('메뉴 없음');
   });
 
   it('다음 갱신은 14시 또는 0시에 맞춘다', () => {
