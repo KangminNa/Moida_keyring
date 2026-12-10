@@ -16,6 +16,13 @@ static uint32_t rd_u32(const uint8_t *p)
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
+static int16_t s_tz_min = 540;
+
+int16_t protocol_tz_offset_min(void)
+{
+    return s_tz_min;
+}
+
 uint32_t protocol_now(void)
 {
     time_t t = time(NULL);
@@ -35,8 +42,10 @@ static void copy_utf8(char *dst, size_t cap, const uint8_t *src, size_t len)
     dst[len] = '\0';
 }
 
-/* [key][len][bytes] 반복을 읽어 위젯 필드에 채운다. */
-static bool parse_fields(const uint8_t *p, size_t len, widget_t *w)
+#define COPY(dst) copy_utf8((dst), sizeof(dst), v, flen)
+
+/* [key][len][bytes] 반복을 읽는다. w 또는 a 중 하나에 채운다 (알림은 LABEL·TITLE·VALUE만). */
+static bool parse_fields(const uint8_t *p, size_t len, widget_t *w, alert_t *a)
 {
     size_t i = 0;
     while (i < len) {
@@ -49,24 +58,43 @@ static bool parse_fields(const uint8_t *p, size_t len, widget_t *w)
         if (i + 2 + flen > len) {
             return false;
         }
-        switch (key) {
-        case FIELD_TITLE: copy_utf8(w->title, sizeof(w->title), v, flen); break;
-        case FIELD_VALUE: copy_utf8(w->value, sizeof(w->value), v, flen); break;
-        case FIELD_SUB:   copy_utf8(w->sub, sizeof(w->sub), v, flen); break;
-        case FIELD_TARGET:
-            if (flen != 4) {
-                return false;
+        /* 숫자 필드는 길이가 맞아야 한다 */
+        bool is_u32 = key == FIELD_TARGET || key == FIELD_NEXT_TARGET || key == FIELD_UPDATED_AT || key == FIELD_REFRESH;
+        bool is_u8 = key == FIELD_ICON || key == FIELD_STOPS_LEFT || key == FIELD_KIND;
+        if ((is_u32 && flen != 4) || (is_u8 && flen != 1)) {
+            return false;
+        }
+        if (a) {
+            switch (key) {
+            case FIELD_LABEL: COPY(a->label); break;
+            case FIELD_TITLE: COPY(a->title); break;
+            case FIELD_VALUE: COPY(a->value); break;
+            default: break;
             }
-            w->target = rd_u32(v);
-            break;
-        case FIELD_ROW:
-            if (w->row_count < WIDGET_ROWS_MAX) {
-                copy_utf8(w->rows[w->row_count], WIDGET_TEXT_LEN, v, flen);
-                w->row_count++;
+        } else {
+            switch (key) {
+            case FIELD_TITLE:       COPY(w->title); break;
+            case FIELD_VALUE:       COPY(w->value); break;
+            case FIELD_SUB:         COPY(w->sub); break;
+            case FIELD_LABEL:       COPY(w->label); break;
+            case FIELD_LINE:        COPY(w->line); break;
+            case FIELD_NOW_AT:      COPY(w->now_at); break;
+            case FIELD_TARGET:      w->target = rd_u32(v); break;
+            case FIELD_NEXT_TARGET: w->next_target = rd_u32(v); break;
+            case FIELD_UPDATED_AT:  w->updated_at = rd_u32(v); break;
+            case FIELD_REFRESH:     w->refresh_s = rd_u32(v); break;
+            case FIELD_ICON:        w->icon = v[0]; break;
+            case FIELD_STOPS_LEFT:  w->stops_left = v[0]; break;
+            case FIELD_KIND:        w->kind = v[0]; break;
+            case FIELD_ROW:
+                if (w->row_count < WIDGET_ROWS_MAX) {
+                    COPY(w->rows[w->row_count]);
+                    w->row_count++;
+                }
+                break;
+            default:
+                break;  /* 모르는 필드는 무시 (앞으로 추가될 필드와 호환) */
             }
-            break;
-        default:
-            break;  /* 모르는 필드는 무시 (앞으로 추가될 필드와 호환) */
         }
         i += 2 + flen;
     }
@@ -80,8 +108,10 @@ static uint8_t handle_time_sync(const uint8_t *p, size_t len)
     }
     struct timeval tv = { .tv_sec = (time_t)rd_u32(p), .tv_usec = 0 };
     settimeofday(&tv, NULL);
-    /* tz_offset(len >= 6)은 시계 화면을 만들 때 사용 예정 */
-    ESP_LOGI(TAG, "time synced: %lu", (unsigned long)tv.tv_sec);
+    if (len >= 6) {
+        s_tz_min = (int16_t)(p[4] | (p[5] << 8));
+    }
+    ESP_LOGI(TAG, "time synced: %lu (tz %d)", (unsigned long)tv.tv_sec, s_tz_min);
     return ST_OK;
 }
 
@@ -96,16 +126,17 @@ static uint8_t handle_widget_put(const uint8_t *p, size_t len)
     w.dwell_s = p[2];
     w.flags = p[3];
     w.expires_at = rd_u32(&p[4]);
-    if (w.id == 0xFF || w.tpl < TPL_TEXT || w.tpl > TPL_LIST) {
+    w.stops_left = STOPS_UNKNOWN;
+    if (w.id == 0xFF || w.tpl < TPL_TEXT || w.tpl > TPL_LAST) {
         return ST_BAD_FORMAT;
     }
-    if (!parse_fields(&p[8], len - 8, &w)) {
+    if (!parse_fields(&p[8], len - 8, &w, NULL)) {
         return ST_BAD_FORMAT;
     }
     if (!widget_store_put(&w)) {
         return ST_STORE_FULL;
     }
-    ESP_LOGI(TAG, "widget %u put (tpl=%u, title=%s)", w.id, w.tpl, w.title);
+    ESP_LOGI(TAG, "widget %u put (tpl=%u, label=%s)", w.id, w.tpl, w.label);
     return ST_OK;
 }
 
@@ -114,14 +145,13 @@ static uint8_t handle_alert(const uint8_t *p, size_t len)
     if (len < 1) {
         return ST_BAD_FORMAT;
     }
-    widget_t w = {0};
-    w.tpl = TPL_TEXT;
-    w.dwell_s = p[0];
-    if (!parse_fields(&p[1], len - 1, &w)) {
+    alert_t a = {0};
+    a.dwell_s = p[0];
+    if (!parse_fields(&p[1], len - 1, NULL, &a)) {
         return ST_BAD_FORMAT;
     }
-    widget_store_set_alert(&w);
-    ESP_LOGI(TAG, "alert: %s", w.title);
+    alert_push(&a);
+    ESP_LOGI(TAG, "alert: %s / %s", a.label, a.title);
     return ST_OK;
 }
 

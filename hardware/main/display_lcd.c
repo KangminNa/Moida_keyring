@@ -1,12 +1,16 @@
+#include "sdkconfig.h"
+#if CONFIG_MOIDA_DISPLAY_LCD1602
+
 #include "display.h"
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
 #include "lcd1602.h"
 
 /* ---- 1602 LCD 구현 ----
  * 16x2 글자 화면이라 템플릿을 두 줄로 줄여서 보여준다.
- * 한글 등 ASCII가 아닌 글자는 '?'로 표시한다 (OLED 교체 시 해결). */
+ * 한글 등 ASCII가 아닌 글자는 '?'로 표시한다 (한글은 OLED: display_oled.c). */
 
 #define LCD_DEGREE 0xDF     /* HD44780 글자 ROM의 '°' 기호 */
 
@@ -106,51 +110,127 @@ static void format_remaining(char *buf, size_t cap, uint32_t target, uint32_t no
     }
 }
 
-void display_render(const widget_t *w, uint32_t now)
+/* "이름\t값\t위치" → "이름 값" (위치는 LCD에 쓰지 않는다) */
+static void row_text(char *out, size_t cap, const char *row)
+{
+    snprintf(out, cap, "%s", row);
+    char *tab = strchr(out, '\t');
+    if (!tab) {
+        return;
+    }
+    *tab = ' ';
+    char *tab2 = strchr(tab + 1, '\t');
+    if (tab2) {
+        *tab2 = '\0';
+    }
+}
+
+void display_widget(const widget_t *w, const display_ctx_t *c)
 {
     char lines[LCD_ROWS][LCD_COLS + 1];
-    char remain[16];
+    char remain[24];
+    char r0[64], r1[64];
+    const char *head = w->label[0] ? w->label : w->title;
 
     switch (w->tpl) {
     case TPL_BIG:
-        make_line(lines[0], w->title, NULL);
-        make_line(lines[1], w->value, w->sub);
+        make_line(lines[0], head, NULL);
+        make_line(lines[1], w->value, w->label[0] ? w->title : w->sub);
         break;
     case TPL_COUNTDOWN:
-        format_remaining(remain, sizeof(remain), w->target, now);
-        make_line(lines[0], w->title, NULL);
+    case TPL_TRACK:
+        format_remaining(remain, sizeof(remain), w->target, c->now);
+        make_line(lines[0], head, NULL);
         make_line(lines[1], remain, w->sub);
         break;
+    case TPL_DDAY: {
+        if (c->now && w->target) {
+            int64_t local = (int64_t)c->now + c->tz_min * 60;
+            int64_t today = local - (((local % 86400) + 86400) % 86400) - c->tz_min * 60;
+            int64_t days = ((int64_t)w->target - today) / 86400;
+            if (days > 0) {
+                snprintf(remain, sizeof(remain), "D-%" PRId64, days);
+            } else if (days == 0) {
+                snprintf(remain, sizeof(remain), "D-DAY");
+            } else {
+                snprintf(remain, sizeof(remain), "D+%" PRId64, -days);
+            }
+        } else {
+            snprintf(remain, sizeof(remain), "--");
+        }
+        make_line(lines[0], head, NULL);
+        make_line(lines[1], remain, w->title);
+        break;
+    }
     case TPL_LIST:
         if (w->row_count == 0) {
-            make_line(lines[0], w->title, NULL);
+            make_line(lines[0], head, NULL);
             make_line(lines[1], "", NULL);
         } else {
-            make_line(lines[0], w->rows[0], NULL);
-            make_line(lines[1], w->row_count > 1 ? w->rows[1] : "", NULL);
+            row_text(r0, sizeof(r0), w->rows[0]);
+            row_text(r1, sizeof(r1), w->row_count > 1 ? w->rows[1] : "");
+            make_line(lines[0], r0, NULL);
+            make_line(lines[1], r1, NULL);
         }
         break;
     case TPL_TEXT:
     default:
-        make_line(lines[0], w->title, NULL);
+        make_line(lines[0], w->title[0] ? w->title : head, NULL);
         make_line(lines[1], w->value, NULL);
         break;
     }
     flush(lines);
 }
 
-void display_idle(bool connected)
+void display_alert(const alert_t *a, int index, int total, const display_ctx_t *c)
 {
     char lines[LCD_ROWS][LCD_COLS + 1];
-    make_line(lines[0], "MOIDA KEY", NULL);
-    make_line(lines[1], connected ? "Connected" : "Waiting phone...", NULL);
+    make_line(lines[0], a->title[0] ? a->title : a->label, NULL);
+    make_line(lines[1], a->value, NULL);
     flush(lines);
 }
 
-void display_message(const char *line1, const char *line2)
+void display_idle(const display_ctx_t *c)
 {
     char lines[LCD_ROWS][LCD_COLS + 1];
-    make_line(lines[0], line1, NULL);
-    make_line(lines[1], line2, NULL);
+    make_line(lines[0], "MOIDA KEY", NULL);
+    make_line(lines[1], c->connected ? "Connected" : "Waiting phone...", NULL);
     flush(lines);
 }
+
+void display_pair_code(uint32_t code)
+{
+    char lines[LCD_ROWS][LCD_COLS + 1];
+    char l2[24];
+    snprintf(l2, sizeof(l2), "Code %06" PRIu32, code);
+    make_line(lines[0], "Check phone code", NULL);
+    make_line(lines[1], l2, NULL);
+    flush(lines);
+}
+
+void display_pairing_ready(const char *serial, int secs_left)
+{
+    char lines[LCD_ROWS][LCD_COLS + 1];
+    char l2[32];
+    snprintf(l2, sizeof(l2), "%s %3ds", serial, secs_left);
+    make_line(lines[0], "Pairing ready", NULL);
+    make_line(lines[1], l2, NULL);
+    flush(lines);
+}
+
+void display_factory_reset(int secs_left)
+{
+    char lines[LCD_ROWS][LCD_COLS + 1];
+    char l2[24];
+    if (secs_left <= 0) {
+        make_line(lines[0], "FACTORY RESET", NULL);
+        make_line(lines[1], "Restarting...", NULL);
+    } else {
+        snprintf(l2, sizeof(l2), "Hold %ds more", secs_left);
+        make_line(lines[0], "Factory reset?", NULL);
+        make_line(lines[1], l2, NULL);
+    }
+    flush(lines);
+}
+
+#endif /* CONFIG_MOIDA_DISPLAY_LCD1602 */

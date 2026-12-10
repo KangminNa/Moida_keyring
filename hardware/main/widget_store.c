@@ -12,11 +12,16 @@ static const char *TAG = "widgets";
 #define NVS_NS   "moida"
 #define NVS_KEY  "widgets"
 #define NVS_VER_KEY "widgets_v"
-#define STORE_VERSION 1     /* widget_t 구조가 바뀌면 올린다 (이전 저장값은 버림) */
+#define STORE_VERSION 2     /* widget_t 구조가 바뀌면 올린다 (이전 저장값은 버림). 2 = 프로토콜 v1 필드 */
 
 static widget_t s_slots[WIDGET_MAX];
-static widget_t s_alert;
-static int64_t  s_alert_until_us;   /* esp_timer 기준. 시계 동기화와 무관하게 동작 */
+
+/* 알림 대기열 (원형 아님: 앞에서 꺼내고 뒤로 당긴다. 최대 5개라 충분) */
+#define ALERT_MULTI_S 4
+static alert_t s_alerts[ALERT_QUEUE_MAX];
+static int     s_alert_n;
+static int     s_alert_seen;        /* 이번 묶음에서 이미 보여 주고 넘긴 수 ("2/3") */
+static int64_t s_alert_since_us;    /* 맨 앞 알림을 보여 주기 시작한 때 (esp_timer 기준, 시계 동기화와 무관) */
 static SemaphoreHandle_t s_lock;
 
 static void save_locked(void)
@@ -134,27 +139,78 @@ bool widget_store_next(int after, uint32_t now, widget_t *out, int *slot)
     return found;
 }
 
-void widget_store_set_alert(const widget_t *w)
+void widget_store_position(int slot, uint32_t now, uint8_t *page, uint8_t *pages)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    s_alert = *w;
-    s_alert.used = 1;
-    uint8_t dwell = w->dwell_s ? w->dwell_s : 5;
-    s_alert_until_us = esp_timer_get_time() + (int64_t)dwell * 1000000;
+    uint8_t n = 0, p = 0;
+    for (int i = 0; i < WIDGET_MAX; i++) {
+        if (is_visible(&s_slots[i], now)) {
+            if (i == slot) {
+                p = n;
+            }
+            n++;
+        }
+    }
+    xSemaphoreGive(s_lock);
+    *page = p;
+    *pages = n;
+}
+
+/* ---------------------------------------------------------------- 알림 */
+
+static void alert_pop_locked(void)
+{
+    if (s_alert_n == 0) {
+        return;
+    }
+    memmove(&s_alerts[0], &s_alerts[1], sizeof(alert_t) * (s_alert_n - 1));
+    s_alert_n--;
+    s_alert_seen = s_alert_n ? s_alert_seen + 1 : 0;
+    s_alert_since_us = esp_timer_get_time();
+}
+
+void alert_push(const alert_t *a)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_alert_n == ALERT_QUEUE_MAX) {
+        alert_pop_locked();     /* 가장 오래된 것을 버림 */
+    }
+    if (s_alert_n == 0) {
+        s_alert_seen = 0;
+        s_alert_since_us = esp_timer_get_time();
+    }
+    s_alerts[s_alert_n++] = *a;
     xSemaphoreGive(s_lock);
 }
 
-bool widget_store_get_alert(widget_t *out)
+bool alert_current(alert_t *out, int *index, int *total)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    bool active = s_alert.used && esp_timer_get_time() < s_alert_until_us;
-    if (active) {
-        *out = s_alert;
-    } else {
-        s_alert.used = 0;
+    int64_t now = esp_timer_get_time();
+    while (s_alert_n > 0) {
+        int dwell = s_alert_n > 1 ? ALERT_MULTI_S : (s_alerts[0].dwell_s ? s_alerts[0].dwell_s : 5);
+        if (now - s_alert_since_us < (int64_t)dwell * 1000000) {
+            break;
+        }
+        alert_pop_locked();
+    }
+    bool ok = s_alert_n > 0;
+    if (ok) {
+        *out = s_alerts[0];
+        *index = s_alert_seen;
+        *total = s_alert_seen + s_alert_n;
     }
     xSemaphoreGive(s_lock);
-    return active;
+    return ok;
+}
+
+bool alert_dismiss(void)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool had = s_alert_n > 0;
+    alert_pop_locked();
+    xSemaphoreGive(s_lock);
+    return had;
 }
 
 uint8_t widget_store_count(void)

@@ -1,5 +1,3 @@
-#include <inttypes.h>
-#include <stdio.h>
 #include "driver/gpio.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -43,7 +41,8 @@ static void button_init(void)
     gpio_config(&c);
 }
 
-/* 버튼 상태를 보고 처리한다. 화면을 직접 썼으면 true (이번 틱에는 위젯을 그리지 않음) */
+/* 버튼 상태를 보고 처리한다. 화면을 직접 썼으면 true (이번 틱에는 위젯을 그리지 않음)
+ * 알림이 떠 있을 때 짧게 누르면 그 알림을 닫는다 (등록 대기로 바꾸지 않음). */
 static bool handle_button(int64_t now_ms)
 {
     static int64_t pressed_since = -1;
@@ -54,19 +53,17 @@ static bool handle_button(int64_t now_ms)
         }
         int64_t held = now_ms - pressed_since;
         if (held >= FACTORY_RESET_MS) {
-            display_message("FACTORY RESET", "Restarting...");
+            display_factory_reset(0);
             identity_factory_reset();      /* 재시작하므로 돌아오지 않음 */
         }
         if (held >= 2000) {
-            char l2[32];   /* 화면은 16칸, 넘치면 display가 자른다 */
-            snprintf(l2, sizeof(l2), "Hold %ds more", (int)((FACTORY_RESET_MS - held) / 1000) + 1);
-            display_message("Factory reset?", l2);
+            display_factory_reset((int)((FACTORY_RESET_MS - held) / 1000) + 1);
             return true;
         }
         return false;
     }
     if (pressed_since >= 0) {
-        if (now_ms - pressed_since < 2000) {
+        if (now_ms - pressed_since < 2000 && !alert_dismiss()) {
             ble_link_open_pairing();       /* 짧게 눌렀다 뗌 */
         }
         pressed_since = -1;
@@ -78,16 +75,13 @@ static bool handle_button(int64_t now_ms)
 static bool show_pairing(void)
 {
     uint32_t code;
-    char l2[32];   /* 화면은 16칸, 넘치면 display가 자른다 */
     if (ble_link_pair_code(&code)) {
-        snprintf(l2, sizeof(l2), "Code %06" PRIu32, code);
-        display_message("Check phone code", l2);
+        display_pair_code(code);
         return true;
     }
     int left = ble_link_pairing_seconds_left();
     if (left > 0) {
-        snprintf(l2, sizeof(l2), "%s %3ds", identity_serial(), left);
-        display_message("Pairing ready", l2);
+        display_pairing_ready(identity_serial(), left);
         return true;
     }
     return false;
@@ -109,7 +103,6 @@ void app_main(void)
     widget_store_init();
     identity_init();            /* 광고(serial 뒷자리)에 쓰므로 BLE보다 먼저 */
     display_init();
-    display_idle(false);
     button_init();
     ble_link_init();
 
@@ -120,22 +113,29 @@ void app_main(void)
     int slot = -1;              /* 지금 보여 주는 위젯의 칸 번호, -1 = 없음 */
     int64_t shown_since_ms = 0;
     widget_t w;
+    alert_t a;
 
     while (1) {
-        uint32_t now = protocol_now();
         int64_t now_ms = esp_timer_get_time() / 1000;
+        display_ctx_t ctx = {
+            .now = protocol_now(),
+            .now_ms = now_ms,
+            .tz_min = protocol_tz_offset_min(),
+            .connected = ble_link_connected(),
+        };
+        int a_index, a_total;
 
         if (handle_button(now_ms) || show_pairing()) {
             /* 버튼·등록 안내가 화면을 차지함 */
-        } else if (widget_store_get_alert(&w)) {
-            display_render(&w, now);
+        } else if (alert_current(&a, &a_index, &a_total)) {
+            display_alert(&a, a_index, a_total, &ctx);
         } else {
             /* 현재 위젯이 사라졌거나(삭제·만료) 표시 시간이 지났으면 다음 위젯으로 */
-            bool have = widget_store_get(slot, now, &w);
+            bool have = widget_store_get(slot, ctx.now, &w);
             uint8_t dwell = (have && w.dwell_s) ? w.dwell_s : DEFAULT_DWELL;
             if (!have || now_ms - shown_since_ms >= (int64_t)dwell * 1000) {
                 int next;
-                if (widget_store_next(slot, now, &w, &next)) {
+                if (widget_store_next(slot, ctx.now, &w, &next)) {
                     slot = next;
                     have = true;
                 } else {
@@ -145,9 +145,10 @@ void app_main(void)
                 shown_since_ms = now_ms;
             }
             if (have) {
-                display_render(&w, now);    /* 같은 위젯도 매번 다시 그림: 카운트다운·내용 갱신 반영 */
+                widget_store_position(slot, ctx.now, &ctx.page, &ctx.pages);
+                display_widget(&w, &ctx);   /* 같은 위젯도 매번 다시 그림: 카운트다운·애니메이션 반영 */
             } else {
-                display_idle(ble_link_connected());
+                display_idle(&ctx);
             }
         }
         vTaskDelay(pdMS_TO_TICKS(TICK_MS));

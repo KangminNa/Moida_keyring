@@ -1,0 +1,32 @@
+menu "MOIDA KEY"
+
+    choice MOIDA_DISPLAY
+        prompt "Display (화면 종류)"
+        default MOIDA_DISPLAY_LCD1602
+        help
+            키링에 달린 화면. OLED를 고르면 한글 글꼴(fonts/moida_fonts.bin, 약 600KB)이 펌웨어에 들어간다.
+
+        config MOIDA_DISPLAY_LCD1602
+            bool "1602 LCD (16x2, ASCII only)"
+        config MOIDA_DISPLAY_SH1106
+            bool "SH1106 1.3in OLED 128x64 (I2C)"
+        config MOIDA_DISPLAY_SSD1306
+            bool "SSD1306 0.96in OLED 128x64 (I2C)"
+    endchoice
+
+    config MOIDA_OLED_SDA
+        int "OLED SDA GPIO"
+        default 21
+        depends on !MOIDA_DISPLAY_LCD1602
+
+    config MOIDA_OLED_SCL
+        int "OLED SCL GPIO"
+        default 22
+        depends on !MOIDA_DISPLAY_LCD1602
+
+    config MOIDA_OLED_ADDR
+        hex "OLED I2C address"
+        default 0x3C
+        depends on !MOIDA_DISPLAY_LCD1602
+
+endmenu
