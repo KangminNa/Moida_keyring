@@ -32,6 +32,6 @@ export function lunchMockData(p: AdapterParams): AdapterResponse {
     ok: true,
     fetched_at: nowSec(),
     ttl: 3600,
-    data: { place: p.place || '구내식당', menu: m.main, sides: m.sides.join(' · '), hours: '11:30 – 13:30' },
+    data: { place: p.place || '구내식당', menu: m.main, sides: m.sides.join(' · '), hours: '11:30 – 13:30', when: '예시 메뉴' },
   };
 }

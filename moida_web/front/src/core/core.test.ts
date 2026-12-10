@@ -291,7 +291,7 @@ describe('runtime', () => {
   let weatherOk = true;
   const adapters: AdapterClient = {
     async call(name) {
-      if (name === 'lunch-mock') return { ok: true, fetched_at: NOW, ttl: 3600, data: { place: 'CAFE', menu: 'Curry', sides: 'Soup', hours: '11:30' } };
+      if (name === 'meal') return { ok: true, fetched_at: NOW, ttl: 3600, data: { place: 'CAFE', menu: 'Curry', sides: 'Soup', hours: '11:30' } };
       if (name === 'weather' && weatherOk) return { ok: true, fetched_at: NOW, ttl: 600, data: { place: '서울', temp: 3, hi: 5, lo: -1, condition: '맑음', icon: 1 } };
       return { ok: false, fetched_at: NOW, ttl: 60, error: 'DOWN' };
     },

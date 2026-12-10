@@ -10,13 +10,13 @@ type Values = Record<string, string>;
 type SetMany = (patch: Values) => void;
 
 /** 검색 오류: 공통 문구에, 검색할 수 없을 때는 직접 입력 안내를 붙인다 */
-function lookupError(e: unknown): string {
-  if (isCode(e, 'MISSING_KEY')) return '서버에 교통 API 키가 설정되지 않았어요. 직접 입력해 주세요.';
+export function lookupError(e: unknown): string {
+  if (isCode(e, 'MISSING_KEY')) return '서버에 API 키가 설정되지 않았어요. 직접 입력해 주세요.';
   if (e instanceof ApiError && (e.code.startsWith('UPSTREAM') || e.status >= 500)) return '검색하지 못했어요. 잠시 후 다시 시도하거나 직접 입력해 주세요.';
   return errorMessage(e);
 }
 
-function SearchBox({ placeholder, initial, busy, onSearch }: { placeholder: string; initial?: string; busy: boolean; onSearch: (q: string) => void }) {
+export function SearchBox({ placeholder, initial, busy, onSearch }: { placeholder: string; initial?: string; busy: boolean; onSearch: (q: string) => void }) {
   const [q, setQ] = useState(initial ?? '');
   // 설정 화면 전체가 form이라 안쪽 form은 쓰지 않는다 (Enter는 직접 처리)
   return (

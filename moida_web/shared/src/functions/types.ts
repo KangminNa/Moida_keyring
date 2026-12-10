@@ -68,9 +68,10 @@ export interface FunctionDefinition {
   settings: SettingDef[];
   /**
    * 설정 화면에서 검색해 고르기 (ui/TransitPicker.tsx). 서버 검색이 안 되면 settings로 직접 입력
-   *  bus = 정류장 + 노선 하나, bus-multi = 정류장 + 노선 여러 개, subway = 역 + 호선 + 방면
+   *  bus = 정류장 + 노선 하나, bus-multi = 정류장 + 노선 여러 개, subway = 역 + 호선 + 방면,
+   *  meal = 식당(학교) 하나 (ui/MealPicker.tsx)
    */
-  picker?: 'bus' | 'bus-multi' | 'subway';
+  picker?: 'bus' | 'bus-multi' | 'subway' | 'meal';
   trigger: { type: 'interval' | 'on_notification' | 'manual' };
   /** 없으면 설정값만으로 화면을 만든다 */
   fetch?: { adapter: string; params: Record<string, string> };

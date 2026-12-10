@@ -2,7 +2,7 @@
 // - access token이 곧 만료되면 먼저 갱신, 401 TOKEN_INVALID면 한 번 갱신 후 재시도
 // - 세션이 끊겼으면(SESSION_REPLACED 등) 저장된 세션을 지우고 onSessionLost로 알린다
 
-import { type BusStop, type PreviewedWidget, type RenderedWidgets, type SubwayLine } from '@moida/shared';
+import { type BusStop, type MealPlace, type PreviewedWidget, type RenderedWidgets, type SubwayLine } from '@moida/shared';
 import type { SessionStore, Tokens } from './session';
 import { GATE_HEADER, gateToken, onGateRejected } from './gate';
 
@@ -168,6 +168,9 @@ export class ServerApi {
   }
   subwayStation(q: string) {
     return this.call<{ station: string; lines: SubwayLine[] }>('GET', `/lookup/subway/stations?q=${encodeURIComponent(q)}`);
+  }
+  mealPlaces(q: string) {
+    return this.call<{ items: MealPlace[] }>('GET', `/lookup/meal/places?q=${encodeURIComponent(q)}`);
   }
 
   // ---- 내부 ----

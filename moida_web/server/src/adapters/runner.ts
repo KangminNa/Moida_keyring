@@ -34,7 +34,7 @@ export class AdapterRunner {
       raw = await adapter.mock(params);
     } else {
       const secrets: Partial<Record<SecretName, string>> = {};
-      for (const n of adapter.requires ?? []) secrets[n] = await this.secrets.get(n);
+      for (const n of [...(adapter.requires ?? []), ...(adapter.uses ?? [])]) secrets[n] = await this.secrets.get(n);
       const missing = (adapter.requires ?? []).filter((n) => !secrets[n]);
       if (missing.length) return fail(`MISSING_KEY:${missing.join(',')}`, 3600);
       raw = await this.cache.get(`${adapter.name}|${adapter.cacheKey(params)}`, () => adapter.load(params, { secrets }));

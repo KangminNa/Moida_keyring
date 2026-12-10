@@ -8,6 +8,7 @@ import type { ServerApi } from '../core/server/api';
 import { OledScreen } from './OledScreen';
 import { raster } from './raster';
 import { BusPicker, SubwayPicker } from './TransitPicker';
+import { MealPicker } from './MealPicker';
 import { Page } from './Page';
 
 interface Props {
@@ -109,6 +110,8 @@ export function SetupScreen({ runtime, functionId, existing, onDone, lookupApi }
         {def.settings.length === 0 && <p className="note">설정할 항목이 없어요. 바로 추가하면 돼요.</p>}
         {picking && lookupApi && (def.picker === 'subway' ? (
           <SubwayPicker api={lookupApi} values={values} setMany={setMany} />
+        ) : def.picker === 'meal' ? (
+          <MealPicker api={lookupApi} values={values} setMany={setMany} />
         ) : (
           <BusPicker api={lookupApi} values={values} setMany={setMany} multi={def.picker === 'bus-multi'} />
         ))}

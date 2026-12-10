@@ -16,6 +16,8 @@ export interface ServerAdapter {
   name: string;
   /** 필요한 API 키. 관리자 콘솔에 설정되어 있지 않으면 호출하지 않고 503 MISSING_KEY */
   requires?: SecretName[];
+  /** 있으면 쓰는 API 키 (없어도 부른다. 예: NEIS는 키 없이도 되지만 한도가 작다) */
+  uses?: SecretName[];
   cacheKey(params: AdapterParams): string;
   load(params: AdapterParams, ctx: AdapterContext): Promise<AdapterResponse>;
   select?(res: AdapterResponse, params: AdapterParams): AdapterResponse;

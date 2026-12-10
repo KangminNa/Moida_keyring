@@ -11,6 +11,7 @@ export const SECRET_DEFS = [
   { name: 'DATA_GO_KR_KEY', label: '공공데이터포털 인증키', help: '서울 버스 도착(서울특별시_정류소정보조회 서비스 활용신청 필요). Encoding·Decoding 키 어느 쪽이든 됨' },
   { name: 'SEOUL_OPEN_DATA_KEY', label: '서울 실시간 지하철 인증키', help: '서울 열린데이터광장의 "실시간 지하철 인증키" (일반 인증키와 다름)' },
   { name: 'KAKAO_REST_KEY', label: '카카오 REST API 키', help: '장소·정류장 검색 (카카오 로컬)' },
+  { name: 'NEIS_KEY', label: 'NEIS 교육정보 인증키', help: '점심 메뉴(학교 급식) 검색·식단. 없어도 되지만 한 번에 5건까지만 받아요. open.neis.go.kr에서 무료 발급' },
   { name: 'SMTP_PASS', label: 'SMTP 비밀번호', help: '메일 발송 계정 비밀번호' },
   { name: 'FCM_SERVICE_ACCOUNT', label: 'FCM 서비스 계정 키 (JSON)', help: 'Firebase 콘솔 > 프로젝트 설정 > 서비스 계정 > 새 비공개 키 생성으로 받은 JSON 파일 내용 전체' },
 ] as const;

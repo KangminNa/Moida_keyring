@@ -12,6 +12,7 @@ export const localAdapters: Record<string, (p: AdapterParams) => Promise<Adapter
   'bus-seoul': busMock,
   'subway-seoul': subwayMock,
   'lunch-mock': async (p) => lunchMockData(p),
+  meal: async (p) => lunchMockData(p),   // 둘러보기에서는 예시 메뉴
   dday: async (p) => ddayData(p),
   // 사용자 API는 서버가 대신 부른다 (주소 검사·CORS)
   'http-json': async () => fail('키링을 등록하면 불러와요', 3600),

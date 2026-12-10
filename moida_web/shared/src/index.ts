@@ -3,6 +3,7 @@
 // 서버(위젯 생성)와 앱(설정 화면·미리보기)이 같은 코드를 쓴다.
 export * from './adapter';
 export * from './transit';
+export * from './meal';
 export * from './gate';
 export * from './protocol';
 export * from './functions/types';

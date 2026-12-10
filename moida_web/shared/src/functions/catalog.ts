@@ -127,17 +127,22 @@ export const CATALOG: FunctionDefinition[] = [
   },
   {
     id: 'lunch',
-    version: 2,
+    version: 3,
     name: '점심 메뉴',
-    description: '오늘 점심 메뉴를 보여 줘요. 지금은 예시 메뉴예요.',
+    description: '식당을 검색해서 고르면 오늘 점심 메뉴를 보여 줘요. 점심이 지나면 다음 메뉴를 보여 줘요. 지금은 전국 초·중·고 급식을 찾을 수 있어요.',
     category: 'daily',
-    settings: [{ key: 'place', label: '식당 이름', type: 'text', default: '구내식당' }],
+    picker: 'meal',
+    settings: [
+      { key: 'place', label: '식당 이름', type: 'text', default: '구내식당' },
+      // 검색해서 고른 식당 (shared/meal.ts). 비어 있으면 예시 메뉴
+      { key: 'placeId', label: '식당 번호', type: 'text', hidden: true },
+    ],
     trigger: { type: 'interval' },
-    fetch: { adapter: 'lunch-mock', params: { place: '{{settings.place}}' } },
+    fetch: { adapter: 'meal', params: { id: '{{settings.placeId}}', place: '{{settings.place}}' } },
     display: {
       template: 'text',
       dwell: 5,
-      fields: { label: '점심 · {{data.place}}', title: '{{data.menu}}', value: '{{data.sides}}', sub: '{{data.hours}}' },
+      fields: { label: '점심 · {{data.place}}', title: '{{data.menu}}', value: '{{data.sides}}', sub: '{{data.when}}' },
     },
   },
   {
