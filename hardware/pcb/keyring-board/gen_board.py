@@ -16,7 +16,7 @@ import sys
 import pcbnew
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from parts import PARTS, BOARD_W, BOARD_H, FP, GND, VBAT, V33, BSW  # noqa: E402
+from parts import PARTS, BOARD_W, BOARD_H, FP, GND, VBAT, V33, BSW, SLOT  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "output")
@@ -63,6 +63,16 @@ class Builder:
         W, H = BOARD_W, BOARD_H
         segs = [((r, 0), (W - r, 0)), ((W, r), (W, H - r)), ((W - r, H), (r, H)), ((0, H - r), (0, r))]
         for a, b in segs:
+            s = pcbnew.PCB_SHAPE(self.b)
+            s.SetShape(pcbnew.SHAPE_T_SEGMENT)
+            s.SetStart(pt(*a))
+            s.SetEnd(pt(*b))
+            s.SetLayer(pcbnew.Edge_Cuts)
+            s.SetWidth(mm(0.1))
+            self.b.Add(s)
+        # 건전지 플러그 슬롯 (기판 안쪽 구멍). 모서리는 공장에서 밀링 공구 반경만큼 둥글게 나온다
+        x0, y0, x1, y1 = SLOT
+        for a, b in [((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))]:
             s = pcbnew.PCB_SHAPE(self.b)
             s.SetShape(pcbnew.SHAPE_T_SEGMENT)
             s.SetStart(pt(*a))
@@ -372,12 +382,12 @@ def silk(bd):
         T(s_, x, 3.75, 0.8)
     T("ON", 4.4, 6.4, 0.8)
     T("OFF", 4.6, 13.6, 0.8)
-    T("+", 18.6, 30.3, 1.0, bold=True)
-    T("-", 21.14, 30.3, 1.0, bold=True)
+    T("BAT+", 27.6, 4.4, 0.8, bold=True)
+    T("AAA x2", 31.0, 22.0, 0.8)
     T("BTN", 7.0, 38.0, 0.8)
     B = pcbnew.B_SilkS
-    T("MOIDA KEY  keyring board v2 AAA", 20.0, 35.2, 1.0, B, bold=True)
-    T("2x AAA holder here (wires to J2)", 20.0, 16.0, 0.8, B)
+    T("MOIDA KEY  keyring board v2.1", 20.0, 35.2, 1.0, B, bold=True)
+    T("2x AAA holder below; plug up through slot", 20.0, 12.0, 0.8, B)
     T("USB-C: firmware only (batteries + ON)", 20.0, 37.4, 0.8, B)
 
 
