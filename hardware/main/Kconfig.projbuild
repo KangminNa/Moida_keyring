@@ -1,0 +1,27 @@
+menu "MOIDA KEY"
+
+    choice MOIDA_BOARD
+        prompt "Board"
+        default MOIDA_BOARD_DEVKIT
+        help
+            어떤 기판에 올릴지 고른다. OLED I2C 핀 기본값이 바뀐다.
+
+        config MOIDA_BOARD_DEVKIT
+            bool "DevKit prototype (SDA 21, SCL 22)"
+        config MOIDA_BOARD_KEYRING
+            bool "Keyring board v2.x (SDA 25, SCL 26)"
+    endchoice
+
+    config MOIDA_OLED_SDA_GPIO
+        int "OLED SDA GPIO"
+        range 0 39
+        default 25 if MOIDA_BOARD_KEYRING
+        default 21
+
+    config MOIDA_OLED_SCL_GPIO
+        int "OLED SCL GPIO"
+        range 0 39
+        default 26 if MOIDA_BOARD_KEYRING
+        default 22
+
+endmenu

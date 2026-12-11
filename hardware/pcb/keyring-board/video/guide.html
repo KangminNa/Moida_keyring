@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:NK;font-weight:400;src:url(noto-sans-kr-korean-400-normal.woff2) format('woff2')}
+@font-face{font-family:NK;font-weight:700;src:url(noto-sans-kr-korean-700-normal.woff2) format('woff2')}
+@font-face{font-family:NK;font-weight:900;src:url(noto-sans-kr-korean-900-normal.woff2) format('woff2')}
+@font-face{font-family:NL;font-weight:400;src:url(noto-sans-kr-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:NL;font-weight:700;src:url(noto-sans-kr-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:NL;font-weight:900;src:url(noto-sans-kr-latin-900-normal.woff2) format('woff2')}
+*{box-sizing:border-box}
+html,body{margin:0;width:1280px;height:720px;overflow:hidden;background:#f3f1ea;font-family:NL,NK,sans-serif;color:#1d1d1f}
+svg#root{position:absolute;left:0;top:0}
+#panel{position:absolute;left:575px;top:70px;width:665px}
+.step{display:inline-block;background:#3a45b8;color:#fff;font-weight:700;font-size:15px;padding:4px 12px;border-radius:20px;letter-spacing:.5px}
+.title{font-size:30px;font-weight:900;line-height:1.28;margin:12px 0 16px}
+ul{list-style:none;padding:0;margin:0}
+li{font-size:18.5px;line-height:1.5;margin:0 0 11px;padding-left:32px;position:relative;color:#9a9ba3}
+li.on{color:#1d1d1f}
+li b{color:#3a45b8}
+li .n{position:absolute;left:0;top:3px;width:22px;height:22px;border-radius:11px;background:#e3e5f8;color:#3a45b8;font-size:13px;font-weight:700;text-align:center;line-height:22px}
+li.cur .n{background:#3a45b8;color:#fff}
+.warn{margin-top:14px;background:#fff1ec;border-left:5px solid #e8590c;padding:10px 14px;font-size:17px;line-height:1.45;border-radius:4px}
+.warn b{color:#c2410c}
+.tip{margin-top:14px;background:#eaf6ee;border-left:5px solid #2f9e44;padding:10px 14px;font-size:17px;line-height:1.45;border-radius:4px}
+#top{position:absolute;left:40px;top:22px;font-size:16px;font-weight:700;color:#55565e}
+#top span{color:#3a45b8}
+#cover{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding-left:90px;background:#f3f1ea}
+#cover h1{font-size:54px;font-weight:900;margin:0 0 18px;line-height:1.2}
+#cover h1 em{font-style:normal;color:#3a45b8}
+#cover p{font-size:24px;margin:0;color:#45464d;line-height:1.6}
+code{font-family:'DejaVu Sans Mono',monospace;font-size:.92em;background:#e8e6de;padding:1px 6px;border-radius:4px}
+</style></head>
+<body>
+<svg id="root" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-opacity=".25"/></filter>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="0.35" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <clipPath id="clipL"><rect x="0" y="48" width="560" height="652"/></clipPath>
+  <g clip-path="url(#clipL)"><g id="bd">
+    <g filter="url(#sh)">
+      <rect x="0" y="0" width="40" height="56" rx="2" fill="#1d4f33"/>
+      <image href="c_F.Cu.svg" x="-1" y="-1" width="42" height="58"/>
+      <image href="c_F.Mask.svg" x="-1" y="-1" width="42" height="58"/>
+      <image href="c_F.SilkS.svg" x="-1" y="-1" width="42" height="58"/>
+      <rect x="27.6" y="15.4" width="6.8" height="5.2" rx=".3" fill="#f3f1ea"/>
+    </g>
+    <rect id="dim" x="-0.2" y="-0.2" width="40.4" height="56.4" rx="2" fill="#f3f1ea" opacity="0"/>
+    <path id="gnd" fill="#3a6bff" fill-rule="evenodd" opacity="0"/>
+    <g id="ovb"></g>
+  </g></g>
+  <g id="ov"></g>
+  <rect x="40" y="704" width="1200" height="6" rx="3" fill="#dcd9cf"/>
+  <rect id="prog" x="40" y="704" width="0" height="6" rx="3" fill="#3a45b8"/>
+</svg>
+<div id="top">MOIDA KEY 키링 기판 v2.1 · <span>ESP32 ↔ 화면 연결 설명서</span></div>
+<div id="panel"></div>
+<div id="cover"></div>
+<script src="geo.js"></script>
+<script>
+document.getElementById('gnd').setAttribute('d', GND_F);
+// ---------- 유틸 ----------
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = x => { x = clamp(x); return x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; };
+const seg = (t, a, b) => ease((t - a) / (b - a));
+const lin = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+let V = {x: 50, y: 58, s: 11.2};
+const P = (x, y) => [V.x + x * V.s, V.y + y * V.s];       // 기판 mm → 화면 px
+const pad = k => GEO.pads[k];
+const C = {SDA: '#ff8a00', SCL: '#00a6ff', V33: '#ff3b30', GND: '#3a6bff', ink: '#1d1d1f', blue: '#3a45b8'};
+
+// 기판 좌표(mm) 안에 그리는 것들 (확대를 따라감)
+function polyProg(pts, k, color, w = .45, op = 1) {
+  if (k <= 0) return '';
+  const L = []; let tot = 0;
+  for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); L.push(d); tot += d; }
+  let rem = tot * clamp(k), d = `M${pts[0][0]},${pts[0][1]}`, tip = pts[0];
+  for (let i = 1; i < pts.length && rem > 0; i++) {
+    const f = Math.min(1, rem / L[i - 1]);
+    tip = [lerp(pts[i - 1][0], pts[i][0], f), lerp(pts[i - 1][1], pts[i][1], f)];
+    d += ` L${tip[0]},${tip[1]}`; rem -= L[i - 1];
+  }
+  return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}" filter="url(#glow)"/>`
+    + (k < 1 ? `<circle cx="${tip[0]}" cy="${tip[1]}" r="${w * 1.6}" fill="#fff" stroke="${color}" stroke-width="${w * .6}"/>` : '');
+}
+function pointAt(pts, k) {
+  const L = []; let tot = 0;
+  for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); L.push(d); tot += d; }
+  let rem = tot * ((k % 1 + 1) % 1);
+  for (let i = 1; i < pts.length; i++) { if (rem <= L[i - 1]) { const f = rem / L[i - 1]; return [lerp(pts[i - 1][0], pts[i][0], f), lerp(pts[i - 1][1], pts[i][1], f)]; } rem -= L[i - 1]; }
+  return pts[pts.length - 1];
+}
+function netTracks(net, k, color, w = .42, layer = null) {
+  let s = '';
+  for (const t of GEO.tracks) {
+    if (t[0] !== net || (layer && t[1] !== layer)) continue;
+    const back = t[1] === 'B.Cu';
+    const x2 = lerp(t[2], t[4], clamp(k)), y2 = lerp(t[3], t[5], clamp(k));
+    if (k > 0) s += `<line x1="${t[2]}" y1="${t[3]}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${w}" stroke-linecap="round" ${back ? 'stroke-dasharray=".6 .45" opacity=".85"' : ''}/>`;
+  }
+  for (const v of GEO.vias) if (v[0] === net && k > .5) s += `<circle cx="${v[1]}" cy="${v[2]}" r=".45" fill="#fff" stroke="${color}" stroke-width=".22"/>`;
+  return s;
+}
+function padHi(key, color, t, grow = 0) {
+  const [x, y, w, h, , rot] = pad(key);
+  const p = (Math.sin(t * 6) + 1) / 2, sw = rot % 180 ? [h, w] : [w, h];
+  return `<rect x="${x - sw[0] / 2 - .25 - p * .3 - grow}" y="${y - sw[1] / 2 - .25 - p * .3 - grow}" width="${sw[0] + .5 + p * .6 + grow * 2}" height="${sw[1] + .5 + p * .6 + grow * 2}" rx=".35" fill="none" stroke="${color}" stroke-width=".3"/>`;
+}
+function ringMM([x, y], r, t, color = '#ff3b30') {
+  const p = (Math.sin(t * 6) + 1) / 2;
+  return `<circle cx="${x}" cy="${y}" r="${r + p * .6}" fill="none" stroke="${color}" stroke-width=".32" opacity="${.55 + .45 * p}"/>`;
+}
+// 화면 좌표(px)에 그리는 것들
+function pill([x, y], text, color = C.blue, anchor = 'start', fs = 15, op = 1) {
+  const w = [...text].reduce((a, ch) => a + (ch.charCodeAt(0) > 0x1000 ? fs * 1.0 : fs * 0.6), 0) + 20;
+  const x0 = anchor === 'end' ? x - w : anchor === 'middle' ? x - w / 2 : x;
+  return `<g opacity="${op}"><rect x="${x0}" y="${y - fs * .9}" width="${w}" height="${fs * 1.8}" rx="${fs * .9}" fill="${color}"/>
+    <text x="${x0 + w / 2}" y="${y + fs * .35}" font-size="${fs}" font-weight="700" fill="#fff" text-anchor="middle">${text}</text></g>`;
+}
+function leader(from, to, color) {
+  return `<line x1="${from[0]}" y1="${from[1]}" x2="${to[0]}" y2="${to[1]}" stroke="${color}" stroke-width="2"/>
+  <circle cx="${from[0]}" cy="${from[1]}" r="3.5" fill="${color}"/>`;
+}
+function esp32Body(op = .9) {   // WROOM-32E 금속 캔 (기판 좌표)
+  return `<g opacity="${op}"><rect x="11.6" y="36.6" width="18.6" height="16" rx=".4" fill="#c9ccd2" stroke="#8e939b" stroke-width=".15"/>
+  <text x="20.9" y="44.4" font-size="2.1" font-weight="900" fill="#55595f" text-anchor="middle">ESP32</text>
+  <text x="20.9" y="47.2" font-size="1.25" font-weight="700" fill="#6a6e75" text-anchor="middle">WROOM-32E</text></g>`;
+}
+function oledModule(k, op = 1) {   // 위에서 본 OLED 모듈. k: 0 위에 떠 있음 → 1 꽂힘
+  const dy = lerp(-14, 0, k);
+  return `<g opacity="${op}" transform="translate(0,${dy})">
+  <rect x="2.3" y="-0.9" width="35.4" height="33.5" rx=".8" fill="#2456c7" stroke="#163a8c" stroke-width=".2"/>
+  <rect x="4.4" y="5.2" width="31.2" height="22.2" rx=".5" fill="#0b0c10"/>
+  <text x="20" y="15.6" font-size="3.4" font-weight="900" fill="#cfe3ff" text-anchor="middle">MOIDA KEY</text>
+  <text x="20" y="20.4" font-size="2" fill="#8fb4f0" text-anchor="middle">12:34 · D-12</text>
+  ${[0, 1, 2, 3].map(i => `<circle cx="${16.19 + 2.54 * i}" cy="2" r=".7" fill="#e3b341"/>`).join('')}
+  ${['VCC', 'GND', 'SCK', 'SDA'].map((s, i) => `<text x="${16.19 + 2.54 * i}" y="3.9" font-size=".95" font-weight="700" fill="#fff" text-anchor="middle">${s}</text>`).join('')}
+  </g>`;
+}
+
+// 경로 (기판 좌표, 실제 트랙에서 뽑은 값)
+const SDA_MAIN = [[21.07, 35.75], [21.07, 5.917], [23.81, 3.177], [23.81, 2.0]];
+const SCL_MAIN = [[19.8, 35.75], [19.8, 4.647], [21.27, 3.177], [21.27, 2.0]];
+
+// ---------- 장면 ----------
+const VIEW_FULL = {x: 50, y: 58, s: 11.2};
+const VIEW_TOP = {x: -184, y: 98, s: 28};
+const VIEW_ONE = {x: 70, y: 100, s: 10.5};     // J3·풀업 저항 확대
+const VIEW_SMALL = {x: 60, y: 120, s: 8.4};
+const S = [
+ {a: 0, b: 7, cover: t => `<h1>ESP32와 화면은<br><em>어떻게 이어져 있을까?</em></h1>
+   <p>답부터: <b>기판 속 구리 길 4가닥</b>이 이미 이어 놨습니다.<br>우리는 화면을 소켓에 <b>꽂기만</b> 하면 됩니다. (납땜 0)</p>`},
+ {a: 7, b: 19, view: VIEW_ONE, step: '1 / 7', title: '선은 딱 4가닥',
+  items: [[7.5, '<b>VCC</b> — 전기 (3.3V). 화면을 켜는 힘'], [9.5, '<b>GND</b> — 기준 (0V). 전기가 돌아오는 길'],
+          [11.5, '<b>SCK</b> (= SCL) — 박자. "지금 읽어!" 신호'], [13.5, '<b>SDA</b> — 데이터. 0과 1이 실제로 오가는 선']],
+  tip: '화면 뒤에 적힌 <b>VCC GND SCK SDA</b> 순서가 기판 위 글자와 똑같습니다.',
+  draw(t) {
+    let s = esp32Body(seg(t, 7, 8.5)); const lb = ['VCC', 'GND', 'SCK', 'SDA'], col = [C.V33, C.GND, C.SCL, C.SDA];
+    for (let i = 0; i < 4; i++) if (t > 7.5 + i * 2) s += padHi('J3.' + (i + 1), col[i], t, .1);
+    return {b: s, o: (() => { let o = '';
+      for (let i = 0; i < 4; i++) if (t > 7.5 + i * 2) { const [x, y] = P(16.19 + 2.54 * i, 2), lx = P(20, 0)[0] + (i - 1.5) * 50;
+        o += leader([x, y - 9], [lx, 76], col[i]) + pill([lx, 68], lb[i], col[i], 'middle', 13); }
+      return o + pill([P(20, 0)[0] + 110, 68], '← 화면 꽂는 소켓 J3', C.blue, 'start', 13, seg(t, 8, 9)); })()};
+  }},
+ {a: 19, b: 33, view: VIEW_FULL, step: '2 / 7', title: '데이터 선 2가닥은<br>ESP32에서 곧장 위로',
+  items: [[19.5, 'ESP32의 <b>GPIO25</b> 다리 → 화면 <b>SDA</b> (주황)'], [23.5, 'ESP32의 <b>GPIO26</b> 다리 → 화면 <b>SCK</b> (파랑)'],
+          [27.5, '둘 다 길이 약 35mm. 기판 앞면의 <b>구리 길(트랙)</b>입니다'], [29.5, '선을 따로 이을 필요가 없는 이유가 이것']],
+  warn: 'DevKit 시제품은 <b>21 / 22번</b> 핀을 썼습니다. 이 기판은 <b>25 / 26번</b>. 펌웨어 설정을 바꿔야 합니다 (6단계).',
+  draw(t) {
+    let s = `<rect x="-.2" y="-.2" width="40.4" height="56.4" rx="2" fill="#f3f1ea" opacity="${.45 * seg(t, 19, 20)}"/>` + esp32Body(1);
+    s += polyProg(SDA_MAIN, seg(t, 20, 23.5), C.SDA, .5) + polyProg(SCL_MAIN, seg(t, 24, 27.5), C.SCL, .5);
+    if (t > 27.5) { s += `<circle cx="${pointAt(SDA_MAIN, (t - 27.5) * .45)[0]}" cy="${pointAt(SDA_MAIN, (t - 27.5) * .45)[1]}" r=".55" fill="#fff" stroke="${C.SDA}" stroke-width=".25"/>`;
+      const q = pointAt(SCL_MAIN, (t - 27.5) * .45 + .5); s += `<circle cx="${q[0]}" cy="${q[1]}" r=".55" fill="#fff" stroke="${C.SCL}" stroke-width=".25"/>`; }
+    s += padHi('U6.10', C.SDA, t) + padHi('U6.11', C.SCL, t) + padHi('J3.4', C.SDA, t) + padHi('J3.3', C.SCL, t);
+    const a = P(21.07, 35.75), b = P(19.8, 35.75);
+    return {b: s, o: pill([a[0] + 26, a[1] + 34], 'GPIO25 → SDA', C.SDA, 'start', 14, seg(t, 20, 21)) + leader([a[0], a[1] + 6], [a[0] + 26, a[1] + 34], C.SDA).replace('opacity', 'x') +
+      pill([b[0] - 26, b[1] + 64], 'GPIO26 → SCK', C.SCL, 'end', 14, seg(t, 24, 25))};
+  }},
+ {a: 33, b: 43, view: VIEW_TOP, step: '3 / 7', title: '소켓 옆 작은 저항 2개',
+  items: [[33.5, '<b>R12 · R13 (4.7kΩ)</b>: SDA·SCK 선을 평소에 3.3V로 살짝 끌어올려 둡니다'], [36.5, 'I2C는 "평소엔 1, 말할 때만 0으로 끌어내리는" 방식이라 꼭 필요한 부품'],
+          [39.5, '화면 모듈에도 같은 저항이 있을 수 있는데, 둘 다 있어도 문제없습니다']],
+  draw(t) {
+    let s = `<rect x="-.2" y="-.2" width="40.4" height="56.4" rx="2" fill="#f3f1ea" opacity=".45"/>`;
+    s += netTracks('SDA', 1, C.SDA, .32) + netTracks('SCL', 1, C.SCL, .32);
+    s += ringMM([12.4, 2.0], 1.5, t, C.SDA) + ringMM([12.4, 3.8], 1.5, t, C.SCL);
+    s += padHi('J3.4', C.SDA, t) + padHi('J3.3', C.SCL, t);
+    const r = P(12.4, 2.9), v = P(17.49, .85);
+    return {b: s, o: leader([r[0] - 30, r[1]], [r[0] - 10, r[1] + 120], C.ink) + pill([r[0] - 10, r[1] + 136], 'R12 · R13  4.7kΩ', C.ink, 'middle', 15, seg(t, 33.5, 34.5)) +
+      (t > 36.5 ? leader([v[0], v[1] + 10], [v[0] + 20, v[1] + 230], C.SDA) + pill([v[0] - 60, v[1] + 246], '점선 = 기판 뒷면으로 잠깐 지나감', C.SDA, 'start', 13) : '')};
+  }},
+ {a: 43, b: 54, view: VIEW_FULL, step: '4 / 7', title: '전기 2가닥: 3.3V와 GND',
+  items: [[43.5, '<b>3.3V</b>(빨강): 건전지 → 승압 IC → ESP32와 화면이 <b>같이</b> 씁니다'], [47, '<b>GND</b>(파랑): 따로 선이 아니라 기판 전체에 깔린 <b>구리 판</b>'],
+          [50, '화면은 약 0.02A만 먹어서 이 굵기로 충분합니다']],
+  draw(t) {
+    let s = `<rect x="-.2" y="-.2" width="40.4" height="56.4" rx="2" fill="#f3f1ea" opacity="${.45}"/>` + esp32Body(.7);
+    s += netTracks('+3V3', seg(t, 44, 46.5), C.V33, .5);
+    s += padHi('J3.1', C.V33, t) + padHi('U6.2', C.V33, t);
+    if (t > 47) s += padHi('J3.2', C.GND, t);
+    document.getElementById('gnd').setAttribute('opacity', .55 * seg(t, 47, 48.5) * (t < 53.4 ? 1 : 0));
+    const u = P(9.75, 8.6), j = P(16.19, 2);
+    return {b: s, o: pill([u[0] - 10, u[1] + 70], '승압 IC (3.3V 만드는 곳)', C.V33, 'middle', 13, seg(t, 44.5, 45.5)) + leader([u[0], u[1] + 8], [u[0] - 10, u[1] + 58], C.V33) +
+      pill(P(20, 30), 'GND 구리 판', C.GND, 'middle', 16, seg(t, 47.5, 48.5) * (t < 53.4 ? 1 : 0))};
+  }},
+ {a: 54, b: 72, view: VIEW_SMALL, step: '5 / 7', title: '두 선으로 어떻게 그림을 보낼까? (I2C)',
+  items: [[54.5, 'ESP32가 SCK로 <b>박자</b>를 치고, 박자마다 SDA에 0/1을 하나씩 올립니다'], [58, '먼저 화면 <b>주소 0x3C</b>를 불러서 "너한테 말한다" 알림 → 화면이 <b>ACK</b>로 대답'],
+          [63, '그다음 그림 데이터 <b>1024바이트</b>(128×64 점)를 보냅니다'], [67, '1초에 40만 박자(400kHz) → 화면 한 장에 약 <b>0.025초</b>']],
+  draw(t) {
+    let s = `<rect x="-.2" y="-.2" width="40.4" height="56.4" rx="2" fill="#f3f1ea" opacity=".45"/>` + esp32Body(1);
+    s += polyProg(SDA_MAIN, 1, C.SDA, .5) + polyProg(SCL_MAIN, 1, C.SCL, .5);
+    for (let i = 0; i < 3; i++) { const q = pointAt(SDA_MAIN, (t - 54) * .6 + i / 3); s += `<circle cx="${q[0]}" cy="${q[1]}" r=".6" fill="${C.SDA}"/>`; }
+    // 오른쪽 그림: 박스 + 파형
+    const X0 = 600, X1 = 1215, k = seg(t, 54.5, 56);
+    let o = `<g opacity="${k}">
+      <rect x="${X0}" y="372" width="150" height="86" rx="10" fill="#c9ccd2"/><text x="${X0 + 75}" y="422" font-size="22" font-weight="900" fill="#45484e" text-anchor="middle">ESP32</text>
+      <rect x="${X1 - 150}" y="372" width="150" height="86" rx="10" fill="#2456c7"/><rect x="${X1 - 138}" y="384" width="126" height="62" rx="4" fill="#0b0c10"/>
+      <text x="${X1 - 75}" y="420" font-size="17" font-weight="900" fill="#cfe3ff" text-anchor="middle">${t > 66 ? 'MOIDA KEY' : '…'}</text>
+      <line x1="${X0 + 150}" y1="398" x2="${X1 - 150}" y2="398" stroke="${C.SCL}" stroke-width="5"/><text x="${(X0 + X1) / 2}" y="390" font-size="14" font-weight="700" fill="${C.SCL}" text-anchor="middle">SCK (박자)</text>
+      <line x1="${X0 + 150}" y1="434" x2="${X1 - 150}" y2="434" stroke="${C.SDA}" stroke-width="5"/><text x="${(X0 + X1) / 2}" y="474" font-size="14" font-weight="700" fill="${C.SDA}" text-anchor="middle">SDA (데이터)</text>`;
+    // 이동하는 말풍선
+    const msg = (ta, tb, txt, col, back = false) => { if (t < ta || t > tb + .6) return ''; const f = lin(t, ta, tb); const x = back ? lerp(X1 - 170, X0 + 170, f) : lerp(X0 + 170, X1 - 170, f);
+      return pill([x, 434], txt, col, 'middle', 14, t > tb ? 1 - (t - tb) / .6 : 1); };
+    o += msg(58.2, 60.2, '0x3C 화면아!', C.SDA) + msg(60.6, 61.8, 'ACK 응!', '#2f9e44', true) + msg(63, 66, '그림 1024바이트 ▶▶▶', C.SDA);
+    // 파형: 0x3C = 0111100 + W(0) + ACK(0)
+    const bits = [0, 1, 1, 1, 1, 0, 0, 0, 0], lab = ['0', '1', '1', '1', '1', '0', '0', 'W', 'ACK'];
+    const wx = X0 + 40, ww = 62, yS = 520, yD = 600, rev = lin(t, 58, 61.5) * bits.length;
+    let scl = `M${wx - 30},${yS}`, sda = `M${wx - 30},${yD - 30} L${wx - 12},${yD - 30} L${wx - 6},${yD}`;
+    for (let i = 0; i < bits.length && i < rev; i++) { const x = wx + i * ww;
+      scl += ` L${x + ww * .25},${yS} L${x + ww * .25},${yS - 30} L${x + ww * .75},${yS - 30} L${x + ww * .75},${yS} L${x + ww},${yS}`;
+      const y = bits[i] ? yD - 30 : yD; sda += ` L${x + 4},${y} L${x + ww - 4},${y}`; }
+    o += `<text x="${X0 - 5}" y="${yS - 8}" font-size="14" font-weight="700" fill="${C.SCL}" text-anchor="end">SCK</text>
+      <text x="${X0 - 5}" y="${yD - 8}" font-size="14" font-weight="700" fill="${C.SDA}" text-anchor="end">SDA</text>
+      <path d="${scl}" fill="none" stroke="${C.SCL}" stroke-width="3"/><path d="${sda}" fill="none" stroke="${C.SDA}" stroke-width="3"/>`;
+    for (let i = 0; i < bits.length && i < rev; i++) o += `<text x="${wx + i * ww + ww / 2}" y="${yD + 24}" font-size="15" font-weight="700" fill="${i > 6 ? '#2f9e44' : C.ink}" text-anchor="middle">${lab[i]}</text>`;
+    if (rev >= 7) o += `<text x="${wx + 3.5 * ww}" y="${yD + 46}" font-size="14" fill="#55565e" text-anchor="middle">└──── 0111100 = 0x3C (화면 주소) ────┘</text>`;
+    return {b: s, o: o + '</g>'};
+  }},
+ {a: 72, b: 88, view: VIEW_FULL, step: '6 / 7', title: '꽂는 법: 끝까지 눌러 꽂기',
+  items: [[72.5, '<b>전원 스위치 OFF</b> 상태에서 합니다'], [74.5, '모듈 핀 글자 <b>VCC GND SCK SDA</b>와 기판 글자가 같은 순서인지 확인'],
+          [77.5, '화면이 기판을 덮는 방향으로, 핀을 J3 소켓 구멍 4개에 맞춰 <b>끝까지</b> 누릅니다'], [82, '모듈 반대쪽 끝은 케이스 앞판이 눌러 줍니다']],
+  warn: '핀이 <b>한 칸 밀려</b> 꽂히면 화면이 안 켜집니다. 그럴 땐 OFF 후 다시 꽂으세요.',
+  draw(t) {
+    let s = esp32Body(.9) + padHi('J3.1', C.V33, t) + padHi('J3.2', C.GND, t) + padHi('J3.3', C.SCL, t) + padHi('J3.4', C.SDA, t);
+    s += oledModule(seg(t, 78, 81), seg(t, 77.2, 78));
+    // 옆에서 본 모습
+    const k = seg(t, 78, 81), X = 690, Y = 610;
+    let o = `<g opacity="${seg(t, 74, 75)}"><text x="${X}" y="${Y - 220}" font-size="16" font-weight="700" fill="#55565e">옆에서 본 모습</text>
+      <rect x="${X}" y="${Y}" width="460" height="10" fill="#2f7a4a"/><text x="${X + 470}" y="${Y + 9}" font-size="14" fill="#55565e">기판</text>
+      <rect x="${X + 60}" y="${Y - 68}" width="92" height="68" fill="#151515"/><text x="${X - 8}" y="${Y - 28}" font-size="14" fill="#55565e" text-anchor="end">J3 소켓 8.5mm</text>
+      <g transform="translate(0,${lerp(-70, 0, k)})">
+        ${[0, 1, 2, 3].map(i => `<rect x="${X + 72 + i * 20}" y="${Y - 118}" width="6" height="${58}" fill="#e3b341"/>`).join('')}
+        <rect x="${X + 60}" y="${Y - 88}" width="92" height="20" fill="#333"/>
+        <rect x="${X + 20}" y="${Y - 112}" width="420" height="24" rx="3" fill="#2456c7"/><rect x="${X + 70}" y="${Y - 120}" width="330" height="8" fill="#0b0c10"/>
+        <text x="${X + 450}" y="${Y - 95}" font-size="14" fill="#55565e">화면 모듈</text></g>
+      ${k > .98 ? pill([X + 106, Y + 40], '딸깍, 끝까지!', '#2f9e44', 'middle', 15) : ''}</g>`;
+    return {b: s, o};
+  }},
+ {a: 88, b: 102, view: VIEW_SMALL, step: '7 / 7', title: '펌웨어에 "25 / 26번이야" 알려주기',
+  items: [[88.5, '<code>idf.py menuconfig</code> → <b>MOIDA KEY</b> → <b>Board</b>'], [91.5, '<b>Keyring board v2.x (SDA 25, SCL 26)</b> 선택 → 저장'],
+          [94.5, '<code>idf.py flash monitor</code>로 올리면 화면이 켜집니다']],
+  tip: '화면이 안 켜지고 <code>OLED not found at 0x3C/0x3D</code>가 뜨면: ① 핀 순서 ② 끝까지 꽂혔는지 ③ menuconfig 핀 번호를 확인하세요.',
+  draw(t) {
+    let s = esp32Body(1) + oledModule(1, 1);
+    const X = 600, Y = 380, lines = [
+      [89, '$ idf.py menuconfig', '#9fe870'], [90, '  MOIDA KEY  --->', '#ffffff'], [91.5, '    Board (Keyring board v2.x (SDA 25, SCL 26))', '#ffd43b'],
+      [92.3, '    (25) OLED SDA GPIO', '#ff8a00'], [92.8, '    (26) OLED SCL GPIO', '#00a6ff'], [94.5, '$ idf.py flash monitor', '#9fe870'], [96, '  ... 화면에 MOIDA KEY 표시 ✓', '#ffffff']];
+    let o = `<g opacity="${seg(t, 88.3, 89)}"><rect x="${X}" y="${Y}" width="630" height="${lines.length * 30 + 30}" rx="10" fill="#1b1d23"/>
+      <circle cx="${X + 20}" cy="${Y + 16}" r="5" fill="#ff5f57"/><circle cx="${X + 38}" cy="${Y + 16}" r="5" fill="#febc2e"/><circle cx="${X + 56}" cy="${Y + 16}" r="5" fill="#28c840"/>`;
+    lines.forEach(([ta, txt, col], i) => { if (t < ta) return; const n = Math.floor(txt.length * lin(t, ta, ta + .7));
+      o += `<text x="${X + 20}" y="${Y + 50 + i * 30}" font-size="16" font-family="DejaVu Sans Mono, NK, monospace" fill="${col}" xml:space="preserve">${txt.slice(0, n).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</text>`; });
+    return {b: s, o: o + '</g>'};
+  }},
+ {a: 102, b: 112, cover: t => `<h1><em>정리</em></h1>
+   <p>① ESP32 ↔ 화면은 기판 속 구리 길 4가닥(VCC · GND · SCK · SDA)으로 <b>이미 연결</b><br>
+   ② 데이터 선: <b>GPIO25 → SDA</b>, <b>GPIO26 → SCK</b>, 3.3V로 끌어올리는 저항 4.7kΩ ×2<br>
+   ③ 할 일: 전원 끄고 화면을 J3 소켓에 <b>순서 맞춰 끝까지 꽂기</b><br>
+   ④ 펌웨어: menuconfig → MOIDA KEY → Board → <b>Keyring board v2.x</b></p>`},
+];
+const TOTAL = 112; window.TOTAL = TOTAL;
+
+function panelHTML(sc, t) {
+  const cur = sc.items.reduce((c, it, i) => t >= it[0] ? i : c, -1);
+  return `<span class="step">${sc.step}</span><div class="title">${sc.title}</div><ul>` +
+    sc.items.map((it, i) => `<li class="${t >= it[0] ? 'on' : ''} ${i === cur ? 'cur' : ''}"><span class="n">${i + 1}</span>${it[1]}</li>`).join('') + '</ul>' +
+    (sc.warn && t > sc.items[sc.items.length - 1][0] ? `<div class="warn">${sc.warn}</div>` : '') +
+    (sc.tip && t > sc.items[sc.items.length - 1][0] ? `<div class="tip">${sc.tip}</div>` : '');
+}
+let lastView = VIEW_FULL;
+function render(t) {
+  const i = S.findIndex(s => t >= s.a && t < s.b), sc = S[i < 0 ? S.length - 1 : i];
+  const cov = document.getElementById('cover');
+  // 이전 장면에서 확대가 이어지게
+  const prev = S[S.indexOf(sc) - 1], from = (prev && prev.view) || VIEW_FULL, to = sc.view || from;
+  const k = seg(t, sc.a, sc.a + 1.2);
+  V = {x: lerp(from.x, to.x, k), y: lerp(from.y, to.y, k), s: lerp(from.s, to.s, k)};
+  document.getElementById('bd').setAttribute('transform', `translate(${V.x},${V.y}) scale(${V.s})`);
+  if (sc.cover) {
+    cov.style.display = 'flex'; cov.innerHTML = sc.cover(t);
+    cov.style.opacity = Math.min(seg(t, sc.a, sc.a + .8) + (sc.a === 0 ? 1 : 0), 1 - seg(t, sc.b - .6, sc.b) * (sc.b < TOTAL ? 1 : 0));
+    document.getElementById('panel').innerHTML = ''; document.getElementById('ovb').innerHTML = ''; document.getElementById('ov').innerHTML = '';
+  } else {
+    cov.style.display = 'none';
+    document.getElementById('panel').innerHTML = panelHTML(sc, t);
+    if (sc !== S[4]) document.getElementById('gnd').setAttribute('opacity', 0);
+    const r = sc.draw(t); document.getElementById('ovb').innerHTML = r.b; document.getElementById('ov').innerHTML = r.o;
+  }
+  document.getElementById('prog').setAttribute('width', 1200 * t / TOTAL);
+}
+render(0);
+</script>
+</body></html>

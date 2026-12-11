@@ -57,7 +57,9 @@ DevKit과 점퍼선 대신 **한 장에 다 올린 제품형 기판**입니다. 
 | (빈 핀) | 32, 33, 35 | v1의 충전 표시·USB 감지 핀. 지금은 아무 데도 연결되지 않습니다 |
 | UART0 | 1(TX), 3(RX) | CH340C로 연결 |
 
-I2C 핀을 바꾼 이유가 있습니다. 21·22번은 모듈 아래쪽 줄에 있어서 OLED까지 가려면 모듈을 한 바퀴 돌아야 하는데, 자동 배선기도 마지막 한 가닥을 잇지 못했습니다. 25·26번은 OLED 바로 아래 줄이라 짧게 이어집니다. 펌웨어는 `idf.py menuconfig` → `MOIDA KEY`에서 `OLED SDA GPIO`=25, `OLED SCL GPIO`=26으로 바꾸면 됩니다.
+I2C 핀을 바꾼 이유가 있습니다. 21·22번은 모듈 아래쪽 줄에 있어서 OLED까지 가려면 모듈을 한 바퀴 돌아야 하는데, 자동 배선기도 마지막 한 가닥을 잇지 못했습니다. 25·26번은 OLED 바로 아래 줄이라 짧게 이어집니다. 펌웨어는 `idf.py menuconfig` → `MOIDA KEY` → `Board`에서 **Keyring board v2.x (SDA 25, SCL 26)**를 고르면 됩니다. 기본값은 DevKit 시제품(21/22)입니다. 핀을 직접 정하려면 같은 메뉴의 `OLED SDA GPIO`, `OLED SCL GPIO`를 바꿉니다.
+
+ESP32와 화면이 기판 안에서 어떻게 이어지는지는 영상으로 볼 수 있습니다: [`connection-guide.mp4`](connection-guide.mp4) (1분 52초, 자막). 원본과 다시 만드는 스크립트는 `video/`에 있습니다.
 
 ## 주문 방법 (JLCPCB)
 
@@ -193,6 +195,8 @@ openscad -o case/bottom.stl -D 'part="bottom"' case/moida-case.scad
 | `case/moida-case.scad` | 케이스 원본(OpenSCAD). 치수는 맨 위 변수로 조절합니다 |
 | `case/top.stl`, `case/bottom.stl` | 바로 출력할 수 있는 자세로 내보낸 앞판·뒷판 |
 | `images/` | 렌더와 설명 그림 |
+| `connection-guide.mp4` | ESP32 ↔ 화면 연결 설명 영상 |
+| `video/` | 영상 원본(`guide.html`)과 `make.sh` |
 
 다시 생성하는 방법:
 

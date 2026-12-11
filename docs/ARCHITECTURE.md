@@ -203,7 +203,7 @@ JS 구현: `moida_web/front/src/core/functions/` (정의서 타입·템플릿·�
 | Widget Store | `hardware/main/widget_store.c` | 위젯 보관(최대 8개), NVS에 저장해 재부팅 후에도 유지 |
 | Display | `hardware/main/display.c` | 템플릿 → 128×64 화면 레이아웃 ([SCREENS.md](SCREENS.md) §1) |
 | Graphics | `hardware/main/gfx.c` | 프레임버퍼 그리기, 5×7 ASCII 글꼴. 화면 장치와 무관(PC에서도 컴파일) |
-| OLED Driver | `hardware/main/sh1106.c` | SH1106 1.3" OLED, I2C (SDA GPIO21, SCL GPIO22, 3V3) |
+| OLED Driver | `hardware/main/sh1106.c` | SH1106 1.3" OLED, I2C (DevKit: SDA GPIO21, SCL GPIO22 / 키링 기판: SDA GPIO25, SCL GPIO26. menuconfig `MOIDA KEY` → `Board`, 3V3) |
 | Main | `hardware/main/main.c` | 250ms 주기로 화면 갱신, `dwell_s`마다 다음 위젯으로 전환, ALERT 우선 |
 
 **연결이 끊겼을 때의 동작:** 저장된 위젯을 계속 순환하고, COUNTDOWN은 기기 시계로 계속 줄어들며, `expires_at`이 지난 위젯은 건너뛴다.
