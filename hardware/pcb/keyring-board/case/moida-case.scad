@@ -2,6 +2,7 @@
 //
 //   openscad -o top.stl    -D 'part="top"'    moida-case.scad   // 앞판: 화면 창, 버튼, 고리 (출력 자세)
 //   openscad -o bottom.stl -D 'part="bottom"' moida-case.scad   // 뒷판: AAA 2개 홀더 칸 (출력 자세)
+//   openscad -o oled-stand.stl -D 'part="stand"' moida-case.scad  // 화면 받침대 (출력 자세)
 //   openscad -o assembly.stl -D 'part="assembly"' moida-case.scad  // 확인용(조립 상태)
 //
 // 좌표: 기판 왼쪽 아래 모서리가 원점, X 오른쪽, Y 위쪽(OLED 쪽), Z는 기판 윗면이 0.
@@ -21,6 +22,12 @@ HOLDER = [25.0, 49.0, 13.0];              // 가로(X) x 세로(Y) x 높이(Z)
 HOLDER_FIT = 0.4;                         // 홀더 칸 둘레 여유
 BAT_GAP = HOLDER[2] + 1.6;                // 홀더 + 양면테이프 + 건전지 위로 지나가는 선(홀더 끝 → 기판 슬롯) 자리
 OLED_TOP = 14.0;                          // 암 소켓 8.5 + 모듈 핀 플라스틱 2.5 + 모듈 3.0 (기판 윗면 기준)
+// 화면 모듈 (1.3" I2C 4핀, 35.4 x 33.5). 핀 줄이 기판 위쪽 가장자리에서 2.0mm, 모듈 가장자리는 핀 줄에서 1.6mm 바깥.
+OLED_MOD = [35.4, 33.5];
+OLED_X0  = PCB_W / 2 - OLED_MOD[0] / 2;   // 모듈 왼쪽 끝
+OLED_Y0  = PCB_H - 33.9;                  // 모듈 아래쪽(핀 반대쪽) 끝
+OLED_BOT = OLED_TOP - 3.0;                // 모듈 기판 아랫면 높이
+FOAM     = 1.0;                           // 받침대 위에 붙이는 폼 양면테이프 두께 (오차와 충격을 흡수)
 LAP = 1.5;                                // 앞판·뒷판이 겹치는 높이(턱)
 FIT = 0.15;                               // 끼워 맞춤 틈
 
@@ -116,6 +123,11 @@ module top() {
             // 기판 누름 기둥 4개 (모서리 빈자리). 14mm로 길어서 뿌리를 굵게(원뿔) 해 부러지지 않게 한다
             for (p = [[1.2, 1.0], [38.8, 1.0], [1.2, PCB_H - 1.2], [38.8, PCB_H - 1.2]])
                 translate([p[0], p[1], 0.05]) cylinder(d1 = 1.6, d2 = 3.2, h = Z_PLATE);
+            // 화면 모듈 테두리 벽: 모듈이 옆으로 밀려 핀을 꺾지 않게 세 변을 감싼다 (핀 쪽 변은 케이스 벽이 막음)
+            translate([0, 0, OLED_BOT + 0.8]) difference() {
+                translate([OLED_X0 - 1.25, OLED_Y0 - 1.25, 0]) cube([OLED_MOD[0] + 2.5, OLED_MOD[1] + 1.25, Z_PLATE - OLED_BOT - 0.8 + 0.01]);
+                translate([OLED_X0 - 0.25, OLED_Y0 - 0.25, -1]) cube([OLED_MOD[0] + 0.5, OLED_MOD[1] + 2, 20]);
+            }
             // 버튼 누름 막대 (버튼 윗면 1.5 + 틈 0.2 → 앞판). 길어서 끝은 가늘고 뿌리는 굵게
             translate([BTN[0], BTN[1], 1.7]) cylinder(d1 = 2.4, d2 = 3.6, h = Z_PLATE - 1.7 + 0.01);
             // 열쇠고리 귀
@@ -152,9 +164,26 @@ module top() {
     }
 }
 
+// ---------------- 화면 받침대 ----------------
+// 화면 모듈의 핀 반대쪽 두 모서리를 아래에서 받친다. 기판 위에 올려놓고 화면을 꽂으면
+// 앞판이 화면을 누르고, 화면이 받침대를 누르고, 받침대가 기판을 눌러서 셋이 함께 고정된다.
+// 발은 부품이 없는 빈자리(왼쪽 x 4.5~6.1, 오른쪽 x 34.5~36.5)에 서고, 가로대는 부품 위 3mm로 지나간다.
+module stand() {
+    h = OLED_BOT - FOAM;                                   // 받침 윗면 (폼테이프 1mm를 붙이면 모듈 아랫면에 닿음)
+    yk = function(k) PCB_H - k;                            // KiCad y → 케이스 y
+    feet = [[4.5, 6.1, 29.0, 32.6], [34.5, 36.5, 27.2, 32.6]];   // KiCad x0, x1, y0, y1
+    pads = [[OLED_X0 + 0.6, 6.4, 30.0, 33.4], [33.6, OLED_X0 + OLED_MOD[0] - 0.6, 30.0, 33.4]];
+    for (f = feet) translate([f[0], yk(f[3]), 0]) cube([f[1] - f[0], f[3] - f[2], h]);
+    for (p = pads) translate([p[0], yk(p[3]), h - 1.6]) cube([p[1] - p[0], p[3] - p[2], 1.6]);
+    // 가로대: 두 다리를 잇는다 (기판 부품 최대 1.75mm 위로 1.2mm 여유)
+    translate([4.5, yk(32.0), 3.0]) cube([36.5 - 4.5, 1.8, 1.6]);
+}
+
 // 출력 자세: 앞판은 윗면(화면 창)을 바닥에, 뒷판은 바닥면을 바닥에 둔다. 둘 다 서포트 없음.
 if (part == "top") translate([0, 0, Z_PLATE + PLATE]) rotate([180, 0, 0]) top();
 else if (part == "bottom") translate([0, 0, -Z_FLOOR]) bottom();
+else if (part == "stand") translate([0, 0, OLED_BOT - FOAM]) rotate([180, 0, 0]) stand();   // 받침 윗면을 바닥에
+else if (part == "stand_asm") stand();
 else if (part == "top_asm") top();          // 조립 좌표 그대로 (렌더용)
 else if (part == "bottom_asm") bottom();
-else { color("#e9e6df") bottom(); color("#3a45b8", 0.9) top(); }
+else { color("#e9e6df") bottom(); color("#3a45b8", 0.9) top(); color("#ff8a00") stand(); }
