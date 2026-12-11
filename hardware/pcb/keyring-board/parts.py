@@ -1,31 +1,28 @@
 """MOIDA KEY 키링 본체 기판: 부품과 연결(넷리스트)의 단일 원본.
 
-ESP32-WROOM-32E, USB-C(충전 + 펌웨어 업로드), 1셀 LiPo 충전·보호, 3.3V LDO,
+ESP32-WROOM-32E, USB-C(펌웨어 업로드 전용), AAA 건전지 2개 → 3.3V 승압(TPS61023),
 1.3" OLED 모듈(직접 납땜), 버튼 1개, 전원 스위치를 한 장에 올린다. 점퍼선이 없다.
 
 좌표는 기판 왼쪽 위 모서리 기준 mm, 회전은 KiCad 기준(도).
 기판 윗면: 위쪽 34mm는 OLED 모듈이 2.5mm 위에 떠서 덮는 자리라 낮은 SMD 부품만 둔다.
-아래쪽 20mm에는 ESP32 모듈(안테나는 오른쪽 끝), USB-C, 버튼이 있다. 배터리는 뒷면에 붙인다.
+아래쪽 20mm에는 ESP32 모듈(안테나는 오른쪽 끝), USB-C, 버튼이 있다.
+건전지 홀더(AAA×2, 선 달린 기성품)는 뒷면에 붙이고 선을 J2에 납땜한다.
 """
 
 # ---- 넷 이름 ----
-VBUS = "VBUS"            # USB-C 5V
-GND = "GND"              # 시스템 GND (보호회로 뒤쪽)
-VBAT = "VBAT"            # 배터리 +
-BATN = "BAT-"            # 배터리 - (보호회로 앞쪽)
-VSYS = "VSYS"            # 파워패스 출력: USB가 있으면 USB, 없으면 배터리
-V33 = "+3V3"             # ESP32·OLED 전원
+VBUS = "VBUS"            # USB-C 5V (CH340 전용 LDO에만 간다)
+GND = "GND"              # 시스템 GND = 건전지 -
+BATIN = "BAT_IN"         # 건전지 + (역삽입 보호 FET 앞)
+VBAT = "VBAT"            # 역삽입 보호 뒤 건전지 전압 1.8~3.2V (리튬 AAA면 3.6V)
+BSW = "BST_SW"           # 승압 스위칭 노드 (인덕터 ↔ TPS61023 SW)
+BEN = "BST_EN"           # 승압 켜기: 전원 스위치가 VBAT(켜짐) 또는 GND(꺼짐)에 붙인다
+FB = "BST_FB"            # 승압 출력 전압 설정 (0.6V 기준)
+V33 = "+3V3"             # ESP32·OLED 전원 (승압 출력)
 V33U = "+3V3_USB"        # CH340 전용 3.3V (USB가 꽂혔을 때만 켜짐)
-EN = "LDO_EN"
-PROG = "PROG"
-CHRG = "CHRG"            # TP4056 충전 중(open drain, Low) → GPIO32
-STDBY = "STDBY"          # TP4056 충전 완료(open drain, Low) → GPIO33
 CC1, CC2 = "CC1", "CC2"
 DP, DM = "USB_D+", "USB_D-"
-DWVCC, DWCS, OD, OC = "DW_VCC", "DW_CS", "OD", "OC"
 SDA, SCL = "SDA", "SCL"  # GPIO25, GPIO26 (모듈 윗줄 핀이라 OLED까지 짧다. 펌웨어 menuconfig에서 바꿈)
-BATADC = "BAT_ADC"       # VBAT/2 → GPIO34
-VBSENSE = "VBUS_SENSE"   # VBUS/2 → GPIO35 (USB 꽂힘 감지)
+BATADC = "BAT_ADC"       # VBAT/2 → GPIO34 (2.0V 아래면 펌웨어가 딥슬립)
 ESP_EN = "ESP_EN"
 IO0 = "IO0"              # 버튼 + 부트 모드
 TXD0 = "TXD0"            # ESP32 → CH340
@@ -43,11 +40,11 @@ SOT23 = ("Package_TO_SOT_SMD", "SOT-23")
 SOT235 = ("Package_TO_SOT_SMD", "SOT-23-5")
 
 # LCSC 번호 (기본 수동 부품)
-R5K1, R4K7, R10K, R100K, R1K, R100 = "C23186", "C23162", "C25804", "C25803", "C21190", "C22775"
+R5K1, R4K7, R10K, R100K, R22K = "C23186", "C23162", "C25804", "C25803", "C31850"
 C100N, C1U, C10U, C22U = "C14663", "C15849", "C19702", "C45783"
 
 # ESP32-WROOM-32E 핀 (KiCad RF_Module:ESP32-WROOM-32 번호. 39번은 바닥 GND 패드)
-ESP_PINS = {"1": GND, "2": V33, "3": ESP_EN, "6": BATADC, "7": VBSENSE, "8": CHRG, "9": STDBY,
+ESP_PINS = {"1": GND, "2": V33, "3": ESP_EN, "6": BATADC,
             "10": SDA, "11": SCL, "15": GND, "25": IO0, "34": RXD0, "35": TXD0, "38": GND, "39": GND}
 
 # ref, (lib, footprint), x, y, rot, value, lcsc, {pad: net}, assembly(True=JLC 조립, False=직접 납땜)
@@ -69,48 +66,31 @@ PARTS = [
      {"1": V33, "2": GND, "3": SCL, "4": SDA}, False),
     ("R12", R0603, 12.4, 2.0, 0, "4.7k", R4K7, {"1": SDA, "2": V33}, True),
     ("R13", R0603, 12.4, 3.8, 0, "4.7k", R4K7, {"1": SCL, "2": V33}, True),
-    ("C7", C0603, 27.4, 2.0, 0, "100nF", C100N, {"1": V33, "2": GND}, True),
+    ("C7", C0603, 17.4, 4.6, 0, "100nF", C100N, {"1": V33, "2": GND}, True),
 
-    # ===== 전원 스위치 + 3.3V LDO =====
-    # 스위치는 LDO EN만 켠다. USB가 꽂히면 D5로 EN이 켜져 스위치와 상관없이 동작한다(업로드·충전 화면).
+    # ===== 건전지 → 역삽입 보호 → 승압 3.3V =====
+    # 건전지 홀더 선 납땜 구멍. 1번(네모 패드)이 +
+    ("J2", ("Connector_PinHeader_2.54mm", "PinHeader_1x02_P2.54mm_Vertical"), 18.6, 32.0, 90, "AAA x2", "",
+     {"1": BATIN, "2": GND}, False),
+    # 건전지를 거꾸로 끼우면 게이트가 양전압이 돼서 꺼진다. 바로 끼우면 켜져서 다이오드 손실(0.3V)이 없다
+    ("Q1", SOT23, 19.6, 21.0, 0, "AO3401A", "C15127", {"1": GND, "2": VBAT, "3": BATIN}, True),
+    # 스위치는 승압 IC의 EN만 움직인다(전류가 스위치를 지나지 않음). 끄면 출력이 입력과 완전히 끊긴다
     ("SW1", ("Button_Switch_SMD", "SW_SPDT_PCM12"), 2.2, 10.0, 270, "PCM12SMTR", "C221841",
-     {"1": VSYS, "2": EN}, True),
-    ("U3", SOT235, 8.4, 8.0, 0, "AP2112K-3.3", "C51118", {"1": VSYS, "2": GND, "3": EN, "5": V33}, True),
-    ("C4", C0603, 8.4, 4.8, 0, "10uF", C10U, {"1": VSYS, "2": GND}, True),
-    ("C5", C0805, 8.4, 11.4, 0, "22uF", C22U, {"1": V33, "2": GND}, True),
-    ("R9", R0603, 5.8, 14.6, 90, "100k", R100K, {"1": EN, "2": GND}, True),
-    ("D5", ("Diode_SMD", "D_SOD-123"), 10.0, 14.6, 0, "1N4148W", "C81598", {"1": EN, "2": VBUS}, True),
-
-    # ===== 충전 TP4056 (250mA급) + 파워패스 =====
-    ("U1", ("Package_SO", "SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.3mm"), 27.0, 9.0, 0, "TP4056", "C16581",
-     {"1": GND, "2": PROG, "3": GND, "4": VBUS, "5": VBAT, "6": STDBY, "7": CHRG, "8": VBUS, "9": GND}, True),
-    ("R3", R0603, 22.4, 9.0, 90, "5.1k", R5K1, {"1": GND, "2": PROG}, True),    # 1200/5.1k = 약 235mA
-    ("C1", C0603, 27.0, 4.6, 0, "10uF", C10U, {"1": VBUS, "2": GND}, True),
-    ("C2", C0603, 31.8, 9.0, 90, "10uF", C10U, {"1": VBAT, "2": GND}, True),
-    ("Q2", SOT23, 27.0, 14.8, 0, "AO3401A", "C15127", {"1": VBUS, "2": VSYS, "3": VBAT}, True),
-    ("D3", ("Diode_SMD", "D_SOD-123"), 31.8, 14.6, 90, "B5819W", "C8598", {"1": VSYS, "2": VBUS}, True),
-    ("R8", R0603, 23.0, 14.8, 90, "100k", R100K, {"1": VBUS, "2": GND}, True),
-    ("R20", R0603, 35.2, 4.6, 0, "100k", R100K, {"1": CHRG, "2": V33}, True),
-    ("R21", R0603, 35.2, 6.4, 0, "100k", R100K, {"1": STDBY, "2": V33}, True),
-    ("R18", R0603, 35.2, 9.6, 0, "100k", R100K, {"1": VBUS, "2": VBSENSE}, True),
-    ("R19", R0603, 35.2, 11.4, 0, "100k", R100K, {"1": VBSENSE, "2": GND}, True),
-
-    # ===== 배터리 보호 DW01A + FS8205A =====
-    ("U2", ("Package_TO_SOT_SMD", "SOT-23-6"), 18.0, 21.0, 0, "DW01A", "C351410",
-     {"1": OD, "2": DWCS, "3": OC, "5": DWVCC, "6": BATN}, True),
-    ("Q1", ("Package_SO", "TSSOP-8_4.4x3mm_P0.65mm"), 25.0, 21.0, 0, "FS8205A", "C908265",
-     {"2": BATN, "3": BATN, "4": OD, "5": OC, "6": GND, "7": GND}, True),
-    ("C3", C0603, 18.0, 17.8, 0, "100nF", C100N, {"1": DWVCC, "2": BATN}, True),
-    ("R6", R0603, 14.8, 17.8, 0, "100", R100, {"1": DWVCC, "2": VBAT}, True),
-    ("R7", R0603, 18.0, 24.2, 0, "1k", R1K, {"1": DWCS, "2": GND}, True),
-    # 배터리 선 납땜 구멍. 뒷면 배터리 자리(y 3.5~28.5) 밖에 둔다: 납땜 자국이 배터리를 누르지 않게
-    ("J2", ("Connector_PinHeader_2.54mm", "PinHeader_1x02_P2.54mm_Vertical"), 17.6, 32.0, 90, "BATTERY", "",
-     {"1": VBAT, "2": BATN}, False),
+     {"1": VBAT, "2": BEN, "3": GND}, True),
+    # TPS61023: 입력 0.5~5.5V(시작은 1.8V 이상), 출력 = 0.6V × (1 + R3/R4) = 3.33V
+    ("U1", ("Package_TO_SOT_SMD", "SOT-563"), 9.0, 9.8, 0, "TPS61023DRLR", "C919459",
+     {"1": FB, "2": BEN, "3": VBAT, "4": GND, "5": BSW, "6": V33}, True),
+    ("L1", ("Inductor_SMD", "L_1008_2520Metric"), 9.0, 12.8, 0, "1uH 4.2A", "C275672", {"1": VBAT, "2": BSW}, True),
+    ("C1", C0805, 6.0, 12.8, 90, "22uF", C22U, {"1": VBAT, "2": GND}, True),
+    ("C2", C0805, 10.75, 7.7, 0, "22uF", C22U, {"1": V33, "2": GND}, True),
+    ("C3", C0805, 10.75, 5.6, 0, "22uF", C22U, {"1": V33, "2": GND}, True),
+    ("R3", R0603, 6.15, 8.8, 0, "100k", R100K, {"1": V33, "2": FB}, True),
+    ("R4", R0603, 6.15, 7.2, 0, "22k", R22K, {"1": GND, "2": FB}, True),
 
     # ===== 배터리 전압 측정 (VBAT/2 → GPIO34) =====
     ("R10", R0603, 22.6, 27.4, 90, "100k", R100K, {"1": VBAT, "2": BATADC}, True),
-    ("R11", R0603, 24.4, 31.0, 0, "100k", R100K, {"1": BATADC, "2": GND}, True),
-    ("C6", C0603, 24.4, 32.8, 0, "100nF", C100N, {"1": BATADC, "2": GND}, True),
+    ("R11", R0603, 24.7, 31.0, 0, "100k", R100K, {"1": BATADC, "2": GND}, True),
+    ("C6", C0603, 24.7, 32.8, 0, "100nF", C100N, {"1": BATADC, "2": GND}, True),
 
     # ===== ESP32 전원·리셋 =====
     ("C8", C0603, 31.2, 31.4, 90, "100nF", C100N, {"1": V33, "2": GND}, True),
@@ -126,7 +106,7 @@ PARTS = [
     ("U5", SOT23, 2.6, 22.6, 90, "XC6206P332MR", "C5446", {"1": GND, "2": V33U, "3": VBUS}, True),
     ("C10", C0603, 2.4, 18.6, 90, "1uF", C1U, {"1": VBUS, "2": GND}, True),
     ("C11", C0603, 2.4, 26.6, 90, "1uF", C1U, {"1": V33U, "2": GND}, True),
-    ("R14", R0603, 14.6, 31.8, 90, "4.7k", R4K7, {"1": TXD0, "2": CH_RX}, True),   # CH340이 꺼져 있을 때 새는 전류 제한
+    ("R14", R0603, 15.0, 31.8, 90, "4.7k", R4K7, {"1": TXD0, "2": CH_RX}, True),   # CH340이 꺼져 있을 때 새는 전류 제한
     # DevKitC와 같은 회로: DTR/RTS 조합으로 EN·IO0을 움직여 자동으로 다운로드 모드에 들어간다
     ("Q3", SOT23, 2.6, 30.2, 90, "MMBT3904", "C20526", {"1": Q3B, "2": RTS, "3": ESP_EN}, True),
     ("Q4", SOT23, 2.6, 34.4, 90, "MMBT3904", "C20526", {"1": Q4B, "2": DTR, "3": IO0}, True),

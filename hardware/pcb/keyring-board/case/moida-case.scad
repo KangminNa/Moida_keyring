@@ -1,7 +1,7 @@
 // MOIDA KEY 키링 케이스 (3D 프린트용, OpenSCAD)
 //
 //   openscad -o top.stl    -D 'part="top"'    moida-case.scad   // 앞판: 화면 창, 버튼, 고리 (출력 자세)
-//   openscad -o bottom.stl -D 'part="bottom"' moida-case.scad   // 뒷판: 배터리 칸 (출력 자세)
+//   openscad -o bottom.stl -D 'part="bottom"' moida-case.scad   // 뒷판: AAA 2개 홀더 칸 (출력 자세)
 //   openscad -o assembly.stl -D 'part="assembly"' moida-case.scad  // 확인용(조립 상태)
 //
 // 좌표: 기판 왼쪽 아래 모서리가 원점, X 오른쪽, Y 위쪽(OLED 쪽), Z는 기판 윗면이 0.
@@ -10,13 +10,16 @@
 part = "assembly";
 
 // ---------------- 치수 (mm) ----------------
-PCB_W = 40; PCB_H = 56; PCB_T = 1.0;      // 기판 두께 1.0 권장 (1.6이면 아래 BAT_GAP을 0.6 줄인다)
+PCB_W = 40; PCB_H = 56; PCB_T = 1.0;      // 기판 두께 1.0 권장 (1.6이어도 됨: 케이스가 0.6 두꺼워질 뿐)
 CLR   = 0.3;                              // 기판과 벽 사이 틈
 WALL  = 1.6;
 R_OUT = 3.5;                              // 바깥 모서리 둥글기
 FLOOR = 1.2;                              // 뒷판 바닥
 PLATE = 1.2;                              // 앞판 윗면
-BAT_GAP = 4.6;                            // 배터리 4.0 + 테이프·여유
+// 선 달린 기성품 AAA 2개 홀더 (뚜껑 없는 것). 제품마다 조금씩 다르니 산 걸 재서 고친다.
+HOLDER = [25.0, 49.0, 13.0];              // 가로(X) x 세로(Y) x 높이(Z)
+HOLDER_FIT = 0.4;                         // 홀더 칸 둘레 여유
+BAT_GAP = HOLDER[2] + 1.6;                // 홀더 + 양면테이프 + 건전지 위로 지나가는 선(J2 → 홀더 끝) 자리
 OLED_TOP = 5.5;                           // 핀 스페이서 2.5 + 모듈 3.0 (기판 윗면 기준)
 LAP = 1.5;                                // 앞판·뒷판이 겹치는 높이(턱)
 FIT = 0.15;                               // 끼워 맞춤 틈
@@ -71,6 +74,16 @@ module bottom() {
             difference() {
                 translate([0, 0, Z_FLOOR + FLOOR - 0.01]) inner(-PCB_T - Z_FLOOR - FLOOR + 0.01);
                 translate([0, 0, Z_FLOOR]) rrect(1.0, 1.0, PCB_W - 1.0, PCB_H - 1.0, 1.5, 20);
+            }
+            // 홀더 자리 테두리: 바닥에서 2mm 올라온 낮은 벽. 홀더는 양면테이프로 바닥에 붙인다.
+            // 뒷판을 열면 홀더가 뒷판에 붙은 채 나오고, 선(6~8cm)이 기판과 이어져 있어 그대로 건전지를 간다.
+            translate([PCB_W / 2, PCB_H / 2, Z_FLOOR + FLOOR - 0.01]) difference() {
+                translate([-(HOLDER[0] / 2 + HOLDER_FIT + 1.0), -(HOLDER[1] / 2 + HOLDER_FIT + 1.0), 0])
+                    cube([HOLDER[0] + 2 * HOLDER_FIT + 2.0, HOLDER[1] + 2 * HOLDER_FIT + 2.0, 2.0]);
+                translate([-(HOLDER[0] / 2 + HOLDER_FIT), -(HOLDER[1] / 2 + HOLDER_FIT), -1])
+                    cube([HOLDER[0] + 2 * HOLDER_FIT, HOLDER[1] + 2 * HOLDER_FIT, 4]);
+                // 선이 지나갈 틈 (위쪽 짧은 변 가운데)
+                translate([-3, HOLDER[1] / 2 - 1, -1]) cube([6, 4, 4]);
             }
             // 끼움 돌기 (긴 변 양쪽에 2개씩)
             for (y = [PCB_H * 0.3, PCB_H * 0.7], s = [0, 1])

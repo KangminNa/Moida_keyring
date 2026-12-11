@@ -16,7 +16,7 @@ import sys
 import pcbnew
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from parts import PARTS, BOARD_W, BOARD_H, FP, GND  # noqa: E402
+from parts import PARTS, BOARD_W, BOARD_H, FP, GND, VBAT, V33, BSW  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "output")
@@ -92,7 +92,7 @@ class Builder:
                 fp.SetProperty("LCSC", lcsc)
             fp.Value().SetVisible(False)
             # 작은 부품 번호는 실크에서 숨김(Fab 레이어와 BOM에는 남음): 글자가 패드와 겹쳐 지저분해진다
-            if ref[0] in "RCQD" or ref in ("J1", "SW1", "SW2"):
+            if ref[0] in "RCQDL" or ref in ("J1", "SW1", "SW2"):
                 fp.Reference().SetVisible(False)
             fp.Reference().SetTextSize(pcbnew.VECTOR2I(mm(0.8), mm(0.8)))
             fp.Reference().SetTextThickness(mm(0.12))
@@ -102,6 +102,9 @@ class Builder:
                     if pad.GetAttribute() == pcbnew.PAD_ATTRIB_PTH:
                         pad.SetDrillSize(pcbnew.VECTOR2I(mm(0.3), mm(0.3)))
                         pad.SetSize(pcbnew.VECTOR2I(mm(0.6), mm(0.6)))
+            if ref == "U1":
+                # SOT-563은 패드 사이가 원래 0.16mm다(제조사 권장 랜드). 이 부품만 간격 0.15mm로 본다 (JLC 최소 0.1)
+                fp.SetLocalClearance(mm(0.15))
             self.b.Add(fp)
             for pad in fp.Pads():
                 if fp.GetReference() in ("J2", "J3") and pins.get(pad.GetNumber()) == GND:
@@ -119,7 +122,7 @@ class Builder:
                 return (round(pcbnew.ToMM(v.x) - OX, 3), round(pcbnew.ToMM(v.y) - OY, 3))
         raise KeyError(f"{ref}.{num}")
 
-    def track(self, net, pts, w=0.25, layer="F"):
+    def track(self, net, pts, w=0.25, layer="F", lock=False):
         lay = pcbnew.F_Cu if layer == "F" else pcbnew.B_Cu
         pts = [self.pad(*p) if isinstance(p[0], str) else p for p in pts]
         for a, b in zip(pts, pts[1:]):
@@ -129,12 +132,14 @@ class Builder:
             t.SetWidth(mm(w))
             t.SetLayer(lay)
             t.SetNet(self.net(net))
+            t.SetLocked(lock)
             self.b.Add(t)
 
-    def via(self, net, x, y=None):
+    def via(self, net, x, y=None, lock=False):
         if isinstance(x, tuple):
             x, y = x
         v = pcbnew.PCB_VIA(self.b)
+        v.SetLocked(lock)
         v.SetPosition(pt(x, y))
         v.SetWidth(mm(0.6))
         v.SetDrill(mm(0.3))
@@ -269,10 +274,40 @@ def export(bd):
             w.writerow([ref, f"{pcbnew.ToMM(c.x) - OX:.3f}mm", f"{BOARD_H - (pcbnew.ToMM(c.y) - OY):.3f}mm", "Top", f"{fp.GetOrientationDegrees():.0f}"])
 
 
+# ---------------------------------------------------------------- 승압부 손배선
+def boost_hand(bd):
+    """TPS61023(SOT-563)은 핀 간격이 0.5mm라 Freerouting이 굵은 전원선을 핀에 붙이지 못한다.
+    IC 핀에서 인덕터·콘덴서 큰 패드까지만 직접 그리고(잠금), 나머지는 Freerouting이 큰 패드에 잇는다.
+    전류 고리(입력 콘덴서 → 인덕터 → SW → IC GND)를 짧게 만드는 것도 이 손배선의 목적이다."""
+    x3, y3 = bd.pad("U1", "3")      # VIN
+    x4, y4 = bd.pad("U1", "4")      # GND
+    x5, y5 = bd.pad("U1", "5")      # SW
+    x6, y6 = bd.pad("U1", "6")      # VOUT
+    lx1, ly = bd.pad("L1", "1")
+    lx2, _ = bd.pad("L1", "2")
+    T = lambda net, pts, w: bd.track(net, pts, w, lock=True)
+    # VIN: 핀 아래로 내려 인덕터 입력 패드로. 시작점을 0.12mm 바깥으로 빼서 옆 핀(EN)과 0.2mm를 지킨다
+    T(VBAT, [(x3, y3 + 0.12), (x3, ly - 0.8)], 0.3)
+    cx, cy = bd.pad("C1", "1")
+    T(VBAT, [(cx, cy), (lx1, cy)], 0.6)                       # 입력 콘덴서 → 인덕터 입력
+    # SW: 가운데 핀이라 0.25mm로 오른쪽으로 빼고, 옆 핀을 벗어난 뒤 0.4mm로 인덕터 출력 패드까지
+    sx = x5 + 0.8
+    T(BSW, [(x5, y5), (sx, y5)], 0.25)
+    T(BSW, [(sx, y5), (sx, ly - 0.7)], 0.4)
+    # GND: 핀 바로 아래 비아로 뒷면 GND 면에 붙인다
+    T(GND, [(x4, y4 + 0.1), (x4, y4 + 0.65)], 0.3)
+    bd.via(GND, x4, y4 + 0.65, lock=True)
+    # VOUT: 위로 올려 출력 콘덴서 두 개로
+    c2x, c2y = bd.pad("C2", "1")
+    c3x, c3y = bd.pad("C3", "1")
+    T(V33, [(x6, y6 - 0.1), (x6, c2y + 0.4)], 0.3)
+    T(V33, [(c2x, c2y), (c3x, c3y)], 0.6)
+
+
 # ---------------------------------------------------------------- 자동 배선 (Specctra DSN/SES)
 SES = os.path.join(HERE, "routes.ses")
 DSN = os.path.join(OUT, "moida-keyring.dsn")
-POWER_NETS = {"VBUS": 500, "VSYS": 500, "VBAT": 600, "BAT-": 600, "+3V3": 500, "GND": 400}
+POWER_NETS = {"VBUS": 300, "BAT_IN": 600, "VBAT": 500, "+3V3": 500, "GND": 400}   # VBUS는 CH340(수 mA)만 먹인다
 
 
 def export_dsn(b):
@@ -337,13 +372,13 @@ def silk(bd):
         T(s_, x, 3.75, 0.8)
     T("ON", 4.4, 6.4, 0.8)
     T("OFF", 4.6, 13.6, 0.8)
-    T("+", 17.6, 30.3, 1.0, bold=True)
-    T("-", 20.14, 30.3, 1.0, bold=True)
+    T("+", 18.6, 30.3, 1.0, bold=True)
+    T("-", 21.14, 30.3, 1.0, bold=True)
     T("BTN", 7.0, 38.0, 0.8)
     B = pcbnew.B_SilkS
-    T("MOIDA KEY  keyring board v1", 20.0, 35.2, 1.0, B, bold=True)
-    T("battery here (1S LiPo 300mAh)", 20.0, 16.0, 0.8, B)
-    T("USB-C: charge + firmware", 20.0, 37.4, 0.8, B)
+    T("MOIDA KEY  keyring board v2 AAA", 20.0, 35.2, 1.0, B, bold=True)
+    T("2x AAA holder here (wires to J2)", 20.0, 16.0, 0.8, B)
+    T("USB-C: firmware only (batteries + ON)", 20.0, 37.4, 0.8, B)
 
 
 def main():
@@ -351,6 +386,7 @@ def main():
     bd = Builder()
     bd.outline()
     bd.place()
+    boost_hand(bd)
     if "--place" in sys.argv:
         bd.b.BuildConnectivity()
         preview(bd.b, os.path.join(OUT, "place.png"))
